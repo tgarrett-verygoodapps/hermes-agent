@@ -58,6 +58,9 @@ def hermetic_env(home: Path, extra: Optional[dict[str, str]] = None) -> dict[str
         NO_COLOR="1", TERM="dumb", NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost",
         HERMES_STATE_DB_GUARD_BYPASS="1", HERMES_DISABLE_LAZY_INSTALLS="1", TZ="UTC", PYTHONUNBUFFERED="1",
         AWS_EC2_METADATA_DISABLED="true",
+        # Inside the s6 container image a bare `gateway run` hands off to the HOST's supervised
+        # gateway slot and parks: the child under test must run in the foreground, never touch s6.
+        HERMES_GATEWAY_NO_SUPERVISE="1",
     )
     env.update(extra or {})
     return env
