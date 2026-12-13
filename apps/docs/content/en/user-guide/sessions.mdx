@@ -263,6 +263,25 @@ Session IDs follow the format `YYYYMMDD_HHMMSS_<hex>` — CLI/TUI sessions use a
 
 The gateway owns a session, so the same conversation can be open in a classic `hermes` terminal, the TUI and Desktop at once, and a turn sent from any of them joins one history. A classic terminal shows the turns another surface sends while it is open: under a dim `── continued on Desktop ──` line (the surface the sender's app announced; `── continued elsewhere ──` when it named none) it prints that turn's prompt, its tool calls and its reply, whether the terminal sits at its prompt or is waiting for its own message to run after that turn. Turns the gateway runs for an automation (a background-process result, for example) keep their own notice line instead. A turn that was already running when the terminal attached is not shown as it finishes; resuming the session again shows it in the recap.
 
+## Home Session: One Conversation Across Your DMs
+
+By default each chat has its own session, so what you tell the agent in a Telegram DM is not in the conversation you continue from Discord. A profile can opt in to a **home session** instead: one conversation that your own DMs on every messaging platform land in.
+
+```yaml
+home_session:
+  enabled: true            # default: false
+  principals:              # your user id on each platform
+    telegram: "123456789"
+    discord: "200000000000000111"
+```
+
+With `home_session.enabled` on, a DM from the id that `home_session.principals` maps for its platform runs in the profile's home session, and the reply goes back to the DM it came from. A Telegram DM and a Discord DM therefore share one history, and the per-chat session those DMs would otherwise use is never created. Everything else keeps its own session: group chats and channels (even your own messages there), threads outside your DM, and DMs from anyone whose id is not mapped. With the switch off, sessions behave exactly as before.
+
+- Each profile has exactly one home session, in its own session store; two profiles never share one. On a multiplexed gateway set the section in each profile's own `config.yaml`.
+- The first home session starts empty. Compression works as usual; when it rotates the conversation into a continuation, the continuation becomes the home session.
+- The section is read when the gateway starts: restart the gateway after changing it.
+- Mapping a principal does not authorize anyone. The platform's allowlist (`TELEGRAM_ALLOWED_USERS`, ...) still decides who may talk to the agent.
+
 ## Cross-Platform Handoff
 
 Use `/handoff <platform>` from a CLI session to transfer the live conversation to a messaging platform's home channel. The agent picks up exactly where the CLI left off — same session id, full role-aware transcript, tool calls and all.

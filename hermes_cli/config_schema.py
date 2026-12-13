@@ -449,6 +449,29 @@ class AttachmentsSection(SectionSchema):
     storage: str
 
 
+class HomeSessionSection(SectionSchema):
+    """``home_session``: one conversation per profile that the principal's DMs on every messaging
+    platform land in (``gateway/session_home.py``). Read once per profile when its gateway starts."""
+
+    SECTION_PATH = ("home_session",)
+    FIELDS = (
+        FieldSpec(
+            "enabled",
+            False,
+            FieldKind.BOOL,
+            hint="Set home_session.enabled to true or false.",
+        ),
+        FieldSpec(
+            "principals",
+            {},
+            FieldKind.MAP,
+            hint="Set home_session.principals to a mapping of platform name to the principal's user id.",
+        ),
+    )
+    enabled: bool
+    principals: Mapping[str, Any]
+
+
 def validate_registered_sections(config: Mapping[str, Any]) -> list[ConfigIssue]:
     """Validate every registered section present in *config* and return :class:`ConfigIssue`s."""
     issues: list[ConfigIssue] = []

@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Any
 from .config import Platform, GatewayConfig, HomeChannel
 from .whatsapp_identity import canonical_whatsapp_identifier
 from gateway.session_detached import detached_route_of
+from gateway.session_home import home_route_of
 from gateway.session_identity import receiving_bridge_home, transport_profile_of
 from gateway.session_persistence import SessionPersistenceMixin, _DB_UNPINNED
 from gateway.session_prompt_pin import SessionPromptPinMixin, sanitize_prompt_pin
@@ -763,6 +764,8 @@ def build_session_key(
     """
     if detached := detached_route_of(source):
         return detached
+    if home := home_route_of(source, _session_key_namespace(profile)):
+        return home  # the principal's DM, with the profile's home session on (gateway/session_home.py)
     is_dm = source.chat_type == "dm"
     chat_id = source.chat_id
     if is_dm and source.platform == Platform.WHATSAPP:

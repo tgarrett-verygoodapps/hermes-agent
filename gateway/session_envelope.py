@@ -397,6 +397,8 @@ async def check_native_route(runner, payload, session_id, available_source, adap
     entry = store.lookup_by_session_key(route)
     if entry is None or entry.session_id != session_id:
         raise AuthorityRefusal('admission_conflict')
+    from gateway.session_home import row_adapter
+    adapter = row_adapter(runner, route, event.source, adapter)
     if adapter is None or runner._adapter_for_source(event.source) is not adapter:
         raise AuthorityRefusal('not_found')
     if event.source.platform.value == 'webhook':

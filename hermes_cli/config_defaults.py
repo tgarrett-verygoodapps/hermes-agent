@@ -7,13 +7,8 @@ docs of config.yaml.
 from typing import Any
 from hermes_cli.config_defaults_auxiliary import _aux
 from hermes_cli.config_defaults_voice import VOICE_DEFAULTS
-from hermes_cli.config_schema import (
-    AttachmentsSection,
-    DatabaseSection,
-    FallbackSection,
-    RuntimeSection,
-    SessionSection,
-)
+from hermes_cli.config_schema import (AttachmentsSection, DatabaseSection, FallbackSection, HomeSessionSection,
+                                       RuntimeSection, SessionSection)
 
 #: Image every container terminal backend (docker/modal/daytona, the singularity plugin) uses unless the
 #: user pins one. LEGACY_SANDBOX_IMAGES are the plain defaults that preceded the desktop stack
@@ -56,6 +51,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # own attachments back (#110662). Read per profile from that profile's config;
     # a remote (ssh) workspace keeps the profile home dir either way.
     "attachments": AttachmentsSection.defaults(),
+    # One home session per profile (off by default). enabled: the principal's DMs on every messaging
+    # platform run in this profile's single home session; each reply goes back to the DM it came from.
+    # principals: platform -> the principal's user id there ({telegram: "123456789"}); only DMs from a
+    # mapped id count, groups and other people keep their own sessions. Read at gateway start.
+    "home_session": HomeSessionSection.defaults(),
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int
         # caps; "none"/"unlimited"/"inf"/0/-1 also mean unlimited (resolve_turn_limit).
