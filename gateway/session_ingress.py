@@ -570,17 +570,19 @@ async def deliver_settled(authority, admission_id):
             authority, admission_id, ProcessingOutcome.SUCCESS if delivered else ProcessingOutcome.FAILURE)
 
 
-async def send_reply(authority, adapter, event, session_key, response, home):
+async def send_reply(authority, adapter, event, session_key, response, home, *, speak=False):
     """Send a turn's *response* through *adapter* to *event*'s chat, inside the turn's execution scope
     (*home*) and the adapter's per-row scope; whether it was delivered (:func:`deliver_response`)."""
     with await _execution_scope(authority, home), _adapter_turn(adapter, event):
-        return await deliver_response(adapter, event, session_key, response)
+        return await deliver_response(adapter, event, session_key, response, speak=speak)
 
 
-async def deliver_response(adapter, event, session_key, response):
+async def deliver_response(adapter, event, session_key, response, *, speak=False):
     """Send a turn's reply; whether it was delivered (``_process_message_background``'s verdict:
-    nothing to send, or at least one send that succeeded)."""
+    nothing to send, or at least one send that succeeded). *speak*: also speak it, as the native path
+    does, when it answers a voice note with auto-TTS on (``base_auto_tts.speak_reply``)."""
     from gateway.platforms.base import _thread_metadata_for_event, _mark_notify_metadata
+    from gateway.platforms.base_auto_tts import speak_reply
     from gateway.profile_scope_prefetch import prefetched_delivery_scopes
     text, ttl = adapter._unwrap_ephemeral(response)
     if not text:
@@ -592,10 +594,13 @@ async def deliver_response(adapter, event, session_key, response):
     async with prefetched_delivery_scopes(adapter, event):  # its scope binds read no file on the loop
         extracted = await adapter._extract_response_content(text, event, session_key, is_ephemeral_response=ttl > 0)
         metadata = _mark_notify_metadata(_thread_metadata_for_event(event))
-        if extracted.text_content and not voice_only:
+        spoken, captioned = (await speak_reply(adapter, event, session_key, extracted.text_content,
+                                               extracted.media_files, metadata, results.append)
+                             if speak else (False, False))
+        if extracted.text_content and not voice_only and not captioned:
             await adapter._send_final_text(event, session_key, extracted.text_content,
                                            metadata, ttl > 0, ttl, results.append)
-        await adapter._deliver_attachments(event, extracted, metadata, anything_sent=bool(results) or voice_only,
+        await adapter._deliver_attachments(event, extracted, metadata, anything_sent=bool(results) or voice_only or spoken,
                                            record_delivery=results.append)
     if voice_only and not results:
         return True  # the voice delivered it

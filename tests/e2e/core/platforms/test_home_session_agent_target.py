@@ -118,3 +118,24 @@ def test_a_target_that_refuses_the_reply_falls_back_and_is_recorded_as_the_polic
 
     assert _target_of(home, aid) == {"kind": "surface", "platform": "telegram", "surface": TG_SURFACE,
                                      "chosen_by": "policy"}
+
+
+def test_a_streamed_reply_records_the_surface_it_streamed_to(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """With streaming on, the reply streams to the asking surface while the turn runs, before any
+    choice can move it: it is recorded there (no "chosen by the agent"), never where it did not go."""
+    rig = start_home_rig(tmp_path_factory.mktemp("hats"), {
+        "home_session": {"enabled": True, "principals": PRINCIPALS, "home_channel": "telegram"},
+        "streaming": {"enabled": True, "edit_interval": 0.3},
+        "display": {"platforms": {"telegram": {"streaming": True}, "discord": {"streaming": True}}}})
+    try:
+        dc = f"discord:{rig.turn(rig.dc, 'st-dc-warm', 'hello from discord').chat_id}"
+        aid = "A-st-chosen"
+        rig.director.script("st-chosen", ToolCall(TOOL, {"target": dc}), C.answer(aid, "streamed here"))
+        rig.tg.dm("send this to discord [in:st-chosen]")
+        rig.wait_reply(rig.tg, TelegramDriver.user_id, aid)
+        rig.gw.wait_idle()
+
+        assert _target_of(rig, aid) == {"kind": "surface", "platform": "telegram", "surface": TG_SURFACE,
+                                        "chosen_by": "policy"}
+    finally:
+        stop_home_rig(rig)

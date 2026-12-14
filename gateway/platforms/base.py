@@ -3954,7 +3954,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
         from gateway.platforms.base_auto_tts import synthesize_auto_tts
         return await synthesize_auto_tts(self, text_content, source, build_auto_tts_output_path)
 
-    def _wants_auto_tts(self, event: MessageEvent, session_key: str, interrupt_event: asyncio.Event,
+    def _wants_auto_tts(self, event: MessageEvent, session_key: str, interrupt_event: Optional[asyncio.Event],
                         text_content: str, media_files: list) -> bool:
         """Auto-TTS on voice input (voice-first), gated by /voice or voice.auto_tts; skipped when streaming
         TTS already delivered audio this turn or the reply carries audio (an image or a file still speaks)."""
@@ -4291,23 +4291,10 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
                 text_content, media_files = extracted.text_content, extracted.media_files
                 # Final content gets notify=True; typing metadata stays unmarked (thread-strict).
                 _final_thread_metadata = _mark_notify_metadata(_thread_metadata)
-                _tts_paths, _tts_requested_path = [], None
-                if self._wants_auto_tts(
-                        event, session_key, interrupt_event, text_content, media_files):
-                    _tts_paths, _tts_requested_path = await self._synthesize_auto_tts(text_content, event.source)
-                # TTS plays before text; generated files are removed afterwards.
-                _tts_caption_delivered = False
-                for _tts_index, _tts_path in enumerate(_tts_paths):
-                    try:
-                        _tts_caption_delivered |= await self._play_tts_file(
-                            event, text_content, _tts_path, _tts_index == 0, _final_thread_metadata,
-                            _record_delivery)
-                    finally:
-                        with contextlib.suppress(OSError):
-                            os.remove(_tts_path)
-                if not _tts_paths and _tts_requested_path is not None:
-                    with contextlib.suppress(OSError):
-                        os.remove(_tts_requested_path)
+                from gateway.platforms.base_auto_tts import speak_reply  # TTS plays before the text
+                _tts_paths, _tts_caption_delivered = await speak_reply(
+                    self, event, session_key, text_content, media_files, _final_thread_metadata, _record_delivery,
+                    interrupt_event)
                 # Suspend the typing refresh before the first delivery attempt, not just in
                 # the turn's finally (#117300): if the final send stalls (platform accepted it
                 # but the HTTP ack never returns), control never reaches the finally, and

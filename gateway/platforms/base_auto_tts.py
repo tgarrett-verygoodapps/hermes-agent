@@ -10,8 +10,9 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Callable, Optional
 
 from agent.i18n import t
 from agent.redact_phone_policy import redact_for_chat_egress
@@ -104,3 +105,25 @@ async def report_voice_reply(adapter, source, error: Optional[str]) -> None:
     except Exception as e:
         told.discard(chat_id)
         logger.warning("[%s] voice reply failure notice not delivered: %s", adapter.name, e, exc_info=True)
+
+
+async def speak_reply(adapter, event, session_key: str, text: str, media_files: list, metadata: dict[str, Any],
+                      record_delivery: Callable, interrupt_event: Optional[asyncio.Event] = None) -> tuple[bool, bool]:
+    """Speak *text*, the reply to *event*, when the adapter wants auto-TTS for it (``_wants_auto_tts``:
+    a voice note, auto-TTS on for the chat, no audio in the reply); generated files are removed after
+    playing. ``(spoken, caption_delivered)``: whether audio was played, and whether the text rode along
+    as its caption (the text send is then skipped)."""
+    if not adapter._wants_auto_tts(event, session_key, interrupt_event, text, media_files):
+        return False, False
+    paths, requested_path = await adapter._synthesize_auto_tts(text, event.source)
+    caption_delivered = False
+    for index, path in enumerate(paths):
+        try:
+            caption_delivered |= await adapter._play_tts_file(event, text, path, index == 0, metadata, record_delivery)
+        finally:
+            with contextlib.suppress(OSError):
+                os.remove(path)
+    if not paths and requested_path is not None:
+        with contextlib.suppress(OSError):
+            os.remove(requested_path)
+    return bool(paths), caption_delivered

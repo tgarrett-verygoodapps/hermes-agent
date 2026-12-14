@@ -24,7 +24,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
-from agent.message_labels import RESPONSE_TARGET, silent_target, stamped_message_uid, stamped_target, undelivered_target
+from agent.message_labels import (
+    RESPONSE_TARGET, silent_target, stamped_message_uid, stamped_target, surface_target, undelivered_target)
 from gateway.response_filters import is_intentional_silence_response
 from gateway.session_home.activity import authority_activity, record_activity, viewer_surfaces
 from gateway.session_home.folded import turn_inputs, turn_records
@@ -118,12 +119,28 @@ async def plan_home_reply(turn: SettledTurn) -> bool:
     if not turn.ran:
         return False  # a command's answer or nothing: no turn ran, the reply goes out as before
     if not turn.response and not turn.event.internal:
+        await _record_streamed(turn)
         return False  # a principal's turn with nothing to send keeps the path it had
     plan = plan_reply(turn.authority, turn.live, turn.ref, turn.event, turn.home, turn.response)
     if plan is None:
         return False
     home_replies(turn.authority)[turn.admission_id] = plan
     return True
+
+
+async def _record_streamed(turn: SettledTurn) -> None:
+    """A principal's turn that stamped a reply yet left nothing to send streamed it to the asking surface
+    while it ran (``streaming.enabled``), before any choice could move it: record that surface."""
+    ctx = home_turn.get()
+    agent = ctx.agent if ctx is not None else None
+    uid = stamped_message_uid(agent) if agent is not None else None
+    inputs = turn_inputs(turn.event)
+    asking = source_surface(inputs[-1].source) if inputs else None
+    if uid is None or asking is None or settings_for(getattr(turn.live, 'route', None)) is None:
+        return
+    target = surface_target(asking.platform, asking.id)
+    if stamped_target(agent) != target:
+        await _write_target(turn.authority, turn.ref, uid, target)
 
 
 def _surfaces(authority: Any, plan: HomeReply, down: set[str]) -> dict[str, SurfaceState]:
@@ -151,7 +168,7 @@ async def send_to_surface(authority: Any, route_key: str, route: SurfaceRoute, r
     if route.app:
         return route.surface.id in viewer_surfaces(authority, session_id)
     try:
-        return await send_reply(authority, route.adapter, route.event, route_key, response, home)
+        return await send_reply(authority, route.adapter, route.event, route_key, response, home, speak=True)
     except Exception:  # health: allow BLE001 -- a refused send falls back to the next target
         logger.warning('Home-session reply to %s failed', route.surface.platform, exc_info=True)
         return False
@@ -160,12 +177,15 @@ async def send_to_surface(authority: Any, route_key: str, route: SurfaceRoute, r
 async def _record(authority: Any, plan: HomeReply, target: dict[str, Any]) -> None:
     """Record *target* on the turn's own reply; a turn that stamped none (a failed model call) records
     nothing, so no earlier reply's record is ever rewritten."""
-    if plan.reply_uid is None:
-        return
+    if plan.reply_uid is not None:
+        await _write_target(authority, plan.ref, plan.reply_uid, target)
+
+
+async def _write_target(authority: Any, ref: Any, reply_uid: str, target: dict[str, Any]) -> None:
     messages = authority_persistence(authority).messages
     try:
-        await asyncio.to_thread(messages.set_message_display_metadata_key, authority.physical_target(plan.ref),
-                                message_uid=plan.reply_uid, key=RESPONSE_TARGET, value=target)
+        await asyncio.to_thread(messages.set_message_display_metadata_key, authority.physical_target(ref),
+                                message_uid=reply_uid, key=RESPONSE_TARGET, value=target)
     except Exception:  # health: allow BLE001 -- the reply went out; only its record is missing
         logger.warning('Could not record the home-session response target', exc_info=True)
 

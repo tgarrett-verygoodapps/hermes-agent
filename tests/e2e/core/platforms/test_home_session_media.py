@@ -24,6 +24,7 @@ from tests.e2e.core.platforms._drv_telegram import TelegramDriver
 from tests.e2e.core.platforms._helpers import Director
 from tests.e2e.core.platforms._home_rig import HomeRig, start_home_rig, stop_home_rig
 from tests.fakes.fake_llm_provider import ToolCall
+from tests.fakes.platforms._standin import wait_until
 
 pytestmark = [
     pytest.mark.spawns_gateway_lookalike,
@@ -162,5 +163,33 @@ def test_switch_off_media_handling_is_unchanged(tmp_path_factory: pytest.TempPat
         assert re.search(rf"saved at: {re.escape(cache)}/", document), document
         assert not (rig.gw.hermes_home / "home-session").exists()
         assert _input_sources(rig, "off-vn") == [None] and _input_sources(rig, "off-fl") == [None]
+    finally:
+        stop_home_rig(rig)
+
+
+# A command TTS provider that "speaks" the reply text as an OGG clip of it (voice.auto_tts on).
+TTS_CONFIG = {
+    "voice": {"auto_tts": True},
+    "tts": {"provider": "standin", "providers": {"standin": {
+        "type": "command", "command": "(printf OggS; cat {input_path}) > {output_path}",
+        "output_format": "ogg", "voice_compatible": True}}},
+}
+
+
+@pytest.mark.parametrize("enabled", [False, True], ids=["switch_off", "home_session"])
+def test_a_voice_note_is_answered_with_a_spoken_reply(tmp_path_factory: pytest.TempPathFactory, enabled: bool) -> None:
+    """With voice.auto_tts on, a voice note gets a spoken reply, home session or not."""
+    rig = start_home_rig(tmp_path_factory.mktemp("htts"), {
+        **MEDIA_CONFIG, **TTS_CONFIG, "home_session": {"enabled": enabled, "principals": PRINCIPALS}})
+    try:
+        aid = "A-tts"
+        rig.director.script("tts", C.answer(aid, "the parcel is at the door"))
+        inbound = rig.tg.voice(_clip("where is the parcel? [in:tts]"))
+        wait_until(lambda: rig.tg.standin.calls_of("sendVoice") or rig.tg.standin.calls_of("sendAudio"),
+                   "a spoken reply", timeout=C.TURN_TIMEOUT, on_timeout=rig.ctx)
+        rig.gw.wait_idle()
+        spoken = [*rig.tg.standin.calls_of("sendVoice"), *rig.tg.standin.calls_of("sendAudio")]
+        assert len(spoken) == 1, spoken
+        assert str(spoken[0].params.get("chat_id")) == inbound.chat_id, spoken
     finally:
         stop_home_rig(rig)
