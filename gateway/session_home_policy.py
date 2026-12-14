@@ -93,24 +93,28 @@ def _unprompted_target(facts: TargetInputs) -> dict[str, Any]:
     return _home_channel(facts) or silent_target()
 
 
-def _agent_choice(target: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
-    """The agent's explicit target as a record it chose, or None when it chose none (or a malformed one)."""
+def _agent_choice(facts: TargetInputs) -> Optional[dict[str, Any]]:
+    """The agent's explicit target as a record it chose, or None when it chose none, a malformed one, or a
+    surface that can't take the reply now (one the gateway doesn't know included): the surface rules
+    then answer as if it had chosen nothing."""
+    target = facts.agent_target
     if not isinstance(target, Mapping):
         return None
     if target.get("kind") == "silent":
         return silent_target("agent")
     platform, surface = target.get("platform"), target.get("surface")
-    if target.get("kind") == "surface" and isinstance(platform, str) and platform and isinstance(surface, str) and surface:
+    if (target.get("kind") == "surface" and isinstance(platform, str) and platform and isinstance(surface, str)
+            and surface and _reachable(facts, surface)):
         return surface_target(platform, surface, chosen_by="agent")
     return None
 
 
 def response_target(facts: TargetInputs) -> dict[str, Any]:
-    """The one target a response goes to: the agent's own choice when it made one; else the surface of
+    """The one target a response goes to: the agent's own choice when it made one that can receive; else the surface of
     the latest input the principal sent (the home channel when that can't receive); else the
     unprompted rules (silent when the turn said nothing, the most recently active surface, the home
     channel). Only a turn without a principal input is ever silent by the policy's choice."""
-    chosen = _agent_choice(facts.agent_target)
+    chosen = _agent_choice(facts)
     if chosen is not None:
         return chosen
     principal = _latest_principal_input(facts)

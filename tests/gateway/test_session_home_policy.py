@@ -7,6 +7,8 @@ channel and any target the agent chose, it returns exactly one target.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -72,8 +74,21 @@ def test_a_target_the_agent_chose_wins_over_the_surface_rules() -> None:
     assert response_target(_inputs(surface_source("telegram", TG), agent=chosen)) == chosen
     assert response_target(_inputs(surface_source("telegram", TG), agent=silent_target("agent"))) == \
         silent_target("agent")
-    # Even to a surface that can't receive now: the agent asked for it, and a failed send asks again.
-    assert response_target(_inputs(surface_source("telegram", TG), down=(DC,), agent=chosen)) == chosen
+
+
+def test_a_target_the_agent_chose_that_cannot_receive_falls_back_to_the_surface_rules() -> None:
+    """verygoodapps/hermes-dev#8: a surface that can't take the reply now, or one the gateway doesn't know,
+    is not where the reply goes; the policy answers as if the agent had chosen nothing."""
+    asked = surface_source("telegram", TG)
+    down = response_target(_inputs(asked, down=(DC,), agent=surface_target("discord", DC, chosen_by="agent")))
+    assert down == surface_target("telegram", TG)
+    unknown = response_target(_inputs(asked, agent=surface_target("discord", "discord:404", chosen_by="agent")))
+    assert unknown == surface_target("telegram", TG)
+    # On a trigger's turn the unprompted rules take over (the most recently active surface).
+    on_trigger = response_target(TargetInputs(inputs=(trigger_source("cron", "cron:job"),), surfaces=_surfaces(DC),
+                                              home_channel=("telegram", HOME), now=NOW,
+                                              agent_target=surface_target("discord", DC, chosen_by="agent")))
+    assert on_trigger == surface_target("telegram", TG)
 
 
 # ── trigger rules ───────────────────────────────────────────────────────────
@@ -204,6 +219,18 @@ def test_a_trigger_output_only_ever_goes_to_an_active_surface_or_the_home_channe
     assert active or (facts.home_channel is not None and target["surface"] == facts.home_channel[1]), target
 
 
+def _can_receive(facts: TargetInputs, target: dict) -> bool:
+    known = facts.surfaces.get(target["surface"]) if target["kind"] == "surface" else None
+    return target["kind"] == "silent" or (known is not None and known.reachable)
+
+
 @given(_facts(_AGENT_TARGETS))
 def test_an_explicit_agent_target_always_wins(facts: TargetInputs) -> None:
-    assert response_target(facts) == facts.agent_target
+    if _can_receive(facts, facts.agent_target):
+        assert response_target(facts) == facts.agent_target
+
+
+@given(_facts(_AGENT_TARGETS))
+def test_an_agent_target_that_cannot_receive_is_as_if_none_was_chosen(facts: TargetInputs) -> None:
+    if not _can_receive(facts, facts.agent_target):
+        assert response_target(facts) == response_target(replace(facts, agent_target=None))
