@@ -130,6 +130,8 @@ def hermetic_env(home: Path, hermes_home: Path, tag: str) -> dict[str, str]:
         # HOME *is* the tmp root, so the live-DB guard (pytest ancestry) would read the
         # tmp state.db as "production"; the documented child opt-out is safe here.
         "HERMES_STATE_DB_GUARD_BYPASS": "1",
+        # Inside the s6 container image a bare `gateway run` hands off to the HOST's supervised slot.
+        "HERMES_GATEWAY_NO_SUPERVISE": "1",
         "TZ": "UTC",
         "NO_COLOR": "1",
     })

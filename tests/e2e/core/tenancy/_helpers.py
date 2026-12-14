@@ -77,6 +77,8 @@ def hermetic_env(home: Path, extra: dict[str, str] | None = None) -> dict[str, s
         # this HOME is the test's own tmp dir (asserted above).
         HERMES_STATE_DB_GUARD_BYPASS="1",
         HERMES_ACCEPT_HOOKS="1",
+        # Inside the s6 container image a bare `gateway run` hands off to the HOST's supervised slot.
+        HERMES_GATEWAY_NO_SUPERVISE="1",
     )
     env.update(extra or {})
     return env
