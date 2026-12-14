@@ -22,6 +22,7 @@ from gateway.config import Platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
 from gateway.session_detached import route_entry
+from gateway.session_home.routes import profile_gateway_config
 from gateway.session_home.settings import HomeSettings, home_key, is_home_key, namespace_of, settings_of
 from persistence.core.errors import AuthorityRefusal
 
@@ -49,7 +50,7 @@ def _synthesized_source(authority: Any, settings: HomeSettings) -> Optional[Sess
     """A principal DM source for a home session no input has reached yet: the home channel's platform
     first, else the first mapped platform. A Telegram DM's chat is its user; on platforms where it is
     not, the chat id is only the session's recorded origin: every reply goes where the policy says."""
-    config = getattr(authority.runner, 'config', None)
+    config = profile_gateway_config(authority)
     names = [settings.home_channel] if settings.home_channel in settings.principals else []
     for name in [*names, *settings.principals]:
         try:

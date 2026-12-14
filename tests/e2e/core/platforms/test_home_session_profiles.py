@@ -27,6 +27,7 @@ pytestmark = [
 
 PRINCIPALS = {"telegram": TelegramDriver.user_id, "discord": DiscordDriver.user_id}
 WORK_PRINCIPAL = TelegramDriver.stream_users[0]  # routed to the `work` profile below
+WORK_HOME = "998"  # the `work` profile's own Telegram home channel (the launch profile's is 999)
 
 
 def test_switch_off_keeps_per_origin_sessions(tmp_path_factory: pytest.TempPathFactory) -> None:
@@ -51,8 +52,14 @@ def two_profiles(tmp_path_factory: pytest.TempPathFactory):
         "gateway": {"multiplex_profiles": True, "profile_routes": [
             {"name": "work-dm", "platform": "telegram", "user_id": WORK_PRINCIPAL, "profile": "work"}]},
     }
-    work = {"home_session": {"enabled": True, "principals": {"telegram": WORK_PRINCIPAL}}}
+    # active_window_minutes 0: no surface is ever active, so a `work` trigger always goes to its home channel.
+    work = {"home_session": {"enabled": True, "principals": {"telegram": WORK_PRINCIPAL}, "cron_jobs": ["work-check"],
+                             "active_window_minutes": 0},
+            "platforms": {"telegram": {"home_channel": {"platform": "telegram", "chat_id": WORK_HOME,
+                                                        "name": "work home"}}}}
     rig = start_home_rig(tmp_path_factory.mktemp("hprof"), config, profiles={"work": work})
+    with open(rig.gw.hermes_home / "profiles" / "work" / ".env", "a", encoding="utf-8") as env:
+        env.write(f"\nTELEGRAM_HOME_CHANNEL={WORK_HOME}\n")
     yield rig
     stop_home_rig(rig)
 
@@ -93,3 +100,20 @@ def test_each_profile_keeps_its_home_session_attachments_under_its_own_home(two_
         assert len(given) == 1 and given[0].startswith(store), f"{token}: not under {store}: {said}"
         with open(given[0], "rb") as stored:
             assert stored.read() == data
+
+
+
+def test_a_profiles_trigger_output_goes_to_its_own_home_channel(two_profiles: HomeRig) -> None:
+    """With no active surface, a `work` trigger's output goes to the `work` profile's home channel,
+    never the launch profile's."""
+    rig = two_profiles
+    aid = "A-p-work-trigger"
+    out = rig.gw.run_cli("-p", "work", "cron", "create", "every 24h", "check [in:p-work-trigger]", "--name", "work-check")
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    rig.director.script("p-work-trigger", C.answer(aid, "report"))
+    out = rig.gw.run_cli("-p", "work", "cron", "run", "work-check")
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}\n{rig.ctx()}"
+    rig.wait_reply(rig.tg, WORK_HOME, aid)
+    rig.gw.wait_idle()
+
+    assert not C.copies(rig.tg.visible(TelegramDriver.home_channel), aid), "the work output reached main's home channel"

@@ -10,9 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from gateway.config import Platform
+from gateway.config import Platform, load_gateway_config
 from gateway.platforms.event import MessageEvent
 from gateway.session import SessionSource
+from gateway.session_authorities import owner_scope
 from gateway.session_home.settings import HomeSettings, authority_settings
 from gateway.session_home.surface import Surface
 
@@ -31,10 +32,22 @@ class SurfaceRoute:
         return self.surface.is_app
 
 
+def profile_gateway_config(authority: Any) -> Any:
+    """The gateway config of the profile that owns *authority*: the runner's own on a single-profile
+    gateway, else that profile's, read in its runtime scope (as a webhook delivery bound to a profile
+    reads it), so a multiplexed profile's home channel is its own, never the launch profile's."""
+    runner = authority.runner
+    config = getattr(runner, 'config', None)
+    if not getattr(config, 'multiplex_profiles', False):
+        return config
+    with owner_scope(authority):
+        return load_gateway_config()
+
+
 def home_channel_route(authority: Any, settings: HomeSettings) -> Optional[SurfaceRoute]:
     """The route of the home channel the profile's replies fall back to, else None."""
     runner = authority.runner
-    config = getattr(runner, 'config', None)
+    config = profile_gateway_config(authority)
     candidates = [settings.home_channel] if settings.home_channel else list(settings.principals)
     for name in candidates:
         try:
