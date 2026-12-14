@@ -81,11 +81,15 @@ class AppClient:
             raise AssertionError(f"timed out after {TIMEOUT:.0f}s waiting for {what}")
         return frame
 
-    def call(self, method: str, **params: Any) -> dict:
+    def request(self, method: str, **params: Any) -> dict:
+        """The whole JSON-RPC reply frame (``result`` or ``error``)."""
         self._next += 1
         rid = self._next
         self._ws.send(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}))
-        reply = self.wait_for(lambda f: f.get("id") == rid and "method" not in f, f"{method} reply")
+        return self.wait_for(lambda f: f.get("id") == rid and "method" not in f, f"{method} reply")
+
+    def call(self, method: str, **params: Any) -> dict:
+        reply = self.request(method, **params)
         assert "result" in reply, f"{method}: {reply}"
         return reply["result"]
 

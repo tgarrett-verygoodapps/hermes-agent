@@ -923,6 +923,8 @@ class AuthorityConnection:
         if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
             self._record_voice_stop(ref, params)
             return {'voice_stopped': True}
+        from gateway.session_home_app import follow_home
+        ref = await follow_home(self, ref)  # an earlier home session's view: the input goes home
         submission = self.submission(ref, params)  # an attached viewer's well-formed input only
         explicit_attachments = 'attachments' in params
         staged_key = (ref.session_id, submission.request_id)

@@ -51,10 +51,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # own attachments back (#110662). Read per profile from that profile's config;
     # a remote (ssh) workspace keeps the profile home dir either way.
     "attachments": AttachmentsSection.defaults(),
-    # One home session per profile (off by default). enabled: the principal's DMs on every messaging
-    # platform run in this profile's single home session; each reply goes back to the DM it came from.
-    # principals: platform -> the principal's user id there ({telegram: "123456789"}); only DMs from a
-    # mapped id count, groups and other people keep their own sessions. Read at gateway start.
+    # One home session per profile (off; read at gateway start): the principal's DMs (principals: platform
+    # -> their user id, {telegram: "123456789"}) and the apps share one conversation, replies go back where
+    # asked. Commands act on it (/new starts a fresh one, /resume lists earlier ones) except /sethome,
+    # /voice and /mute, which set the chat's own state and stay on the chat they were typed in.
     "home_session": HomeSessionSection.defaults(),
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int

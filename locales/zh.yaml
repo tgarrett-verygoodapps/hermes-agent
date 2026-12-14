@@ -42,6 +42,10 @@ approval:
     second_one: "{count} 秒"
     second_other: "{count} 秒"
 gateway:
+  home_session:
+    surface_command: "/{command} 作用于输入它的界面，而不是主会话：请从该聊天发送，或使用此应用自己的设置。"
+    resume_title: "以前的主会话"
+    resume_not_home: "“{name}”从未是主会话，因此无法在此恢复。发送 /resume 可列出曾是主会话的会话。"
   approval_expired: "⚠️ 批准已过期（代理不再等待）。请让代理重试。"
   draining: "⏳ 正在等待 {count} 个活跃代理结束后重启..."
   goal_cleared: "✓ 目标已清除。"

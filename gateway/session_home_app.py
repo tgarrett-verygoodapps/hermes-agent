@@ -82,3 +82,32 @@ def agent_platform(source: Any, default: str) -> str:
     """The platform an app-surface turn's agent runs on, else *default*."""
     surface = app_surface_of(source)
     return default if surface is None else _AGENT_PLATFORM.get(_kind(surface), 'desktop')
+
+
+def _current_home_ref(authority: Any, ref: Any) -> Any:
+    """The ref of the current home session when *ref* names a session that WAS the home session and
+    no longer is (``/new`` or ``/resume`` typed on any surface moved the pointer); else *ref*."""
+    from gateway.session_home import namespace_of, settings_of
+    if settings_of(namespace_of(authority)) is None:
+        return ref
+    from gateway.session_home_history import current_root, has_been_home, root_of
+    from gateway.session_persistence import authority_persistence
+    store = authority_persistence(authority)
+    current = current_root(store) if store is not None else None
+    if current is None or root_of(store, ref.session_id) == current or not has_been_home(store, ref.session_id):
+        return ref
+    from gateway.session_route_recovery import messaging_owner_ref
+    return messaging_owner_ref(authority, type(ref)(ref.profile_id, store.lineage.tip(current)))
+
+
+async def follow_home(connection: Any, ref: Any) -> Any:
+    """The ref an app's input aimed at *ref* goes to: an earlier home session's view follows the
+    pointer, so the input lands in the home session, as every surface's does; the connection is
+    attached to it first, so the reply streams to it (``session.resume``)."""
+    import asyncio
+    if ref.session_id not in connection.subscriptions:  # not its view: the stock refusal stands
+        return ref
+    target = await asyncio.to_thread(_current_home_ref, connection.authority, ref)
+    if target.session_id != ref.session_id and target.session_id not in connection.subscriptions:
+        await connection.resume(target, {'omit_messages': True})
+    return target

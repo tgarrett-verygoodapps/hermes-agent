@@ -42,6 +42,10 @@ approval:
     second_one: "{count} másodperc"
     second_other: "{count} másodperc"
 gateway:
+  home_session:
+    surface_command: "A /{command} arra a felületre hat, ahol beírták, nem az otthoni munkamenetre: küldd abból a csevegésből, vagy használd ennek az alkalmazásnak a saját beállítását."
+    resume_title: "Korábbi otthoni munkamenetek"
+    resume_not_home: "A(z) „{name}” sosem volt az otthoni munkamenet, ezért itt nem folytatható. Küldd el a /resume parancsot azok listázásához, amelyek azok voltak."
   approval_expired: "⚠️ A jóváhagyás lejárt (az ügynök már nem vár). Kérd meg az ügynököt, hogy próbálja újra."
   draining: "⏳ {count} aktív ügynök befejezésére várunk az újraindítás előtt..."
   goal_cleared: "✓ A cél törölve."

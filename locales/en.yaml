@@ -45,6 +45,10 @@ approval:
     second_other: "{count} seconds"
 
 gateway:
+  home_session:
+    surface_command: "/{command} acts on the surface it is typed on, not the home session: send it from that chat, or use this app's own setting."
+    resume_title: "Earlier home sessions"
+    resume_not_home: "'{name}' has never been the home session, so it can't be resumed here. Send /resume to list the ones that have."
   approval_expired: "⚠️ Approval expired (agent is no longer waiting). Ask the agent to try again."
   draining: "⏳ Draining {count} active agent(s) before restart..."
   goal_cleared: "✓ Goal cleared."

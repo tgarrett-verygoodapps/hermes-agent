@@ -42,6 +42,10 @@ approval:
     second_one: "{count} 秒"
     second_other: "{count} 秒"
 gateway:
+  home_session:
+    surface_command: "/{command} 作用於輸入它的介面，而不是主工作階段：請從該聊天傳送，或使用此 App 自己的設定。"
+    resume_title: "先前的主工作階段"
+    resume_not_home: "「{name}」從未是主工作階段，因此無法在此恢復。傳送 /resume 可列出曾經是主工作階段的項目。"
   approval_expired: "⚠️ 批准已逾期（代理不再等待）。請讓代理重試。"
   draining: "⏳ 正在等待 {count} 個活躍代理結束後重新啟動..."
   goal_cleared: "✓ 目標已清除。"

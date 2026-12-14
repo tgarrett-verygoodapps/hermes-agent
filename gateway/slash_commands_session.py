@@ -1239,6 +1239,10 @@ class GatewaySessionCommandsMixin:
         only (else any caller could enumerate other origins' ids/titles/previews), and a non-admin
         gets an explicit note instead of a silent narrowing.
         """
+        from gateway.session_home import is_home_key
+        if is_home_key(session_key):  # only sessions that have been the home session (session_home_commands)
+            from gateway.session_home_commands import resume_rows
+            return await resume_rows(self, source, session_key, search_query), False, None
         from hermes_cli.session_listing import query_session_listing
         store = self.persistence
         cross_origin = allow_all and self._resume_caller_is_admin(source)
@@ -1292,7 +1296,12 @@ class GatewaySessionCommandsMixin:
     async def _resume_access_denied_reply(self, source, target_id: str, name: str, allow_all: bool,
                                           allow_cross_room: bool) -> Optional[str]:
         """IDOR guard: a session id/title is a routing handle, not authority — bind /resume to the
-        caller's own room (Matrix) or platform/user/chat (other adapters)."""
+        caller's own room (Matrix) or platform/user/chat (other adapters). On the home session: any
+        session that has been the home session, from any of the principal's surfaces."""
+        from gateway.session_home import is_home_key
+        if is_home_key(self._session_key_for_source(source)):  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+            from gateway.session_home_commands import resume_refusal
+            return await resume_refusal(self, target_id, name)
         if source.platform == Platform.MATRIX:
             target_origin = self._gateway_session_origin_for_id(target_id)
             if self._same_matrix_room(source, target_origin) or allow_cross_room:
@@ -1408,8 +1417,11 @@ class GatewaySessionCommandsMixin:
                 for row in rows:
                     if origin := self._gateway_session_origin_for_id(str(row.get("id") or "")):
                         row["title"] = f"{row.get('title') or '—'} — {origin.chat_name or origin.chat_id}"
+        from gateway.session_home import is_home_key
         if search_query:
             title = t("gateway.sessions.title_matching", query=search_query)
+        elif is_home_key(session_key):
+            title = t("gateway.home_session.resume_title")
         else:
             title = t("gateway.sessions.title_all" if include_unnamed else "gateway.sessions.title_named")
         words = " ".join(word for word, on in (("all", allow_all), ("full", include_unnamed)) if on)

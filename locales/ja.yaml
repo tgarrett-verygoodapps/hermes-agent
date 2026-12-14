@@ -42,6 +42,10 @@ approval:
     second_one: "{count} 秒"
     second_other: "{count} 秒"
 gateway:
+  home_session:
+    surface_command: "/{command} はホームセッションではなく、入力した場所に対して働きます。そのチャットから送るか、このアプリ自体の設定を使ってください。"
+    resume_title: "以前のホームセッション"
+    resume_not_home: "「{name}」はホームセッションになったことがないため、ここでは再開できません。/resume を送ると再開できるものが一覧表示されます。"
   approval_expired: "⚠️ 承認の有効期限が切れました（エージェントはもう待機していません）。エージェントに再試行を依頼してください。"
   draining: "⏳ 再起動前に {count} 個のアクティブエージェントの終了を待っています..."
   goal_cleared: "✓ 目標をクリアしました。"

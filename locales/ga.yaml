@@ -42,6 +42,10 @@ approval:
     second_one: "{count} soicind"
     second_other: "{count} soicind"
 gateway:
+  home_session:
+    surface_command: "Oibríonn /{command} ar an dromchla ar ar clóscríobhadh é, ní ar an seisiún baile: seol é ón gcomhrá sin, nó úsáid socrú an aip seo féin."
+    resume_title: "Seisiúin bhaile roimhe seo"
+    resume_not_home: "Ní raibh '{name}' riamh ina sheisiún baile, mar sin ní féidir é a atosú anseo. Seol /resume chun na cinn a bhí a liostú."
   approval_expired: "⚠️ Tá an cead imithe in éag (níl an gníomhaire ag fanacht níos mó). Iarr ar an ngníomhaire iarracht eile a dhéanamh."
   draining: "⏳ Ag fanacht le {count} gníomhaire(í) gníomhach roimh atosú..."
   goal_cleared: "✓ Sprioc glanta."

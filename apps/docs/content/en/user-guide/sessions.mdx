@@ -287,6 +287,17 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 - The system prompt stays the same whichever surface you write from, so switching between Telegram, Discord and an app keeps the provider's prompt cache. Which surface a message came from (and that surface's own notes, such as what the agent cannot do on Discord) is told to the agent on that message instead.
 - Voice notes, images and files you send in a DM reach the home session the same way from every platform. A voice note is transcribed with your [speech-to-text](features/voice-mode.md) settings and labeled `[voice note from <surface>]`. Every attachment, the voice clip included, is copied into the profile's `home-session/media/` folder, and the agent is given that copy's path, so it can still open the file in a later turn after the platform's download cache has been cleaned up. Hermes never deletes files from that folder: remove old ones yourself if it grows too large.
 
+### Commands in the home session
+
+Slash commands typed on any surface act on the home session, so a DM and an app behave the same:
+
+- `/new` (or `/reset`) from any DM or app ends the current home session and starts a fresh, empty one. The previous one is no longer home, and everything you send afterwards, from every surface, lands in the new one. An app still showing the previous home session follows it: what you type there goes into the new home session, and the app is attached to it.
+- `/resume` lists only sessions that have been the home session (named or not), newest activity first, with the current one marked. Per-chat sessions such as group chats, scheduled-job and webhook runs, and conversations the apps started on their own never appear, and `all` / `full` widen nothing. `/resume <number, name or id>` makes that session the home session again; there is still exactly one. A session that has never been the home session is refused.
+- Other session commands (`/title`, `/status`, `/compress`, `/retry`, ...) act on the home session too, whichever surface typed them.
+- `/stop` or `/new` on one surface also drops input still queued from the others, because they share one queue.
+
+Three commands stay on the surface they were typed on, because each sets that chat's own state rather than the shared conversation's: `/sethome` (mark this chat as the platform's home channel), `/voice` (voice replies in this chat) and `/mute` (silence this chat). In a DM they act on that DM only. An app refuses them and says so, since they would otherwise change a DM's setting; use the app's own setting instead.
+
 ## Cross-Platform Handoff
 
 Use `/handoff <platform>` from a CLI session to transfer the live conversation to a messaging platform's home channel. The agent picks up exactly where the CLI left off — same session id, full role-aware transcript, tool calls and all.

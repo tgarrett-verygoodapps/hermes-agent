@@ -42,6 +42,10 @@ approval:
     second_one: "{count} Sekunde"
     second_other: "{count} Sekunden"
 gateway:
+  home_session:
+    surface_command: "/{command} wirkt auf die Oberfläche, auf der es eingegeben wurde, nicht auf die Home-Sitzung: Sende es aus diesem Chat oder nutze die eigene Einstellung dieser App."
+    resume_title: "Frühere Home-Sitzungen"
+    resume_not_home: "„{name}“ war nie die Home-Sitzung und kann hier daher nicht fortgesetzt werden. Sende /resume, um die aufzulisten, die es waren."
   approval_expired: "⚠️ Genehmigung abgelaufen (Agent wartet nicht mehr). Bitten Sie den Agenten, es erneut zu versuchen."
   draining: "⏳ Warte auf {count} aktive(n) Agent(en) vor dem Neustart..."
   goal_cleared: "✓ Ziel gelöscht."

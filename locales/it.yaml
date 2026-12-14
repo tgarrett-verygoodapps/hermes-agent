@@ -42,6 +42,10 @@ approval:
     second_one: "{count} secondo"
     second_other: "{count} secondi"
 gateway:
+  home_session:
+    surface_command: "/{command} agisce sulla superficie in cui viene digitato, non sulla sessione principale: invialo da quella chat o usa l'impostazione propria di questa app."
+    resume_title: "Sessioni principali precedenti"
+    resume_not_home: "'{name}' non è mai stata la sessione principale, quindi non può essere ripresa qui. Invia /resume per elencare quelle che lo sono state."
   approval_expired: "⚠️ Approvazione scaduta (l'agente non è più in attesa). Chiedi all'agente di riprovare."
   draining: "⏳ Attendo il completamento di {count} agente/i attivo/i prima di riavviare..."
   goal_cleared: "✓ Obiettivo cancellato."

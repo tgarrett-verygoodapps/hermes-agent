@@ -59,6 +59,8 @@ class HomeSettings:
 # key namespace (``agent:<ns>``) -> that profile's settings. Keyed by namespace, never by the
 # ambient profile: one gateway process serves many profiles.
 _SETTINGS: dict[str, HomeSettings] = {}
+# session authority profile id (its home path) -> the key namespace its sessions use
+_NAMESPACES: dict[str, str] = {}
 
 
 def register_profile(namespace: str, settings: HomeSettings) -> None:
@@ -67,6 +69,16 @@ def register_profile(namespace: str, settings: HomeSettings) -> None:
         _SETTINGS[namespace] = settings
     else:
         _SETTINGS.pop(namespace, None)
+
+
+def settings_of(namespace: Optional[str]) -> Optional[HomeSettings]:
+    """*namespace*'s settings, or None when its switch is off."""
+    return _SETTINGS.get(namespace) if namespace else None
+
+
+def namespace_of(authority: Any) -> Optional[str]:
+    """The key namespace of the profile *authority* serves (registered by :func:`register_authority`)."""
+    return _NAMESPACES.get(str(getattr(authority, 'profile_id', '')))
 
 
 def home_key(namespace: str) -> str:
@@ -122,6 +134,7 @@ def register_authority(runner: Any, name: str, authority: Any) -> None:
     from gateway.session_policy import profile_config
     multiplexed = bool(getattr(getattr(runner, 'config', None), 'multiplex_profiles', False))
     namespace = _session_key_namespace(name if multiplexed else None)
+    _NAMESPACES[str(authority.profile_id)] = namespace
     register_profile(namespace, HomeSettings.from_config(profile_config(authority)))
 
 

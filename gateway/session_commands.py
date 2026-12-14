@@ -482,6 +482,9 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     definition = resolve_command(name)
     canonical = definition.name if definition else name
     verdict = command_verdict(canonical, arg) if definition else None
+    from gateway.session_home_commands import home_command
+    # The home session: the app's command runs the messaging handler, as typed on a DM.
+    home_source, verdict = home_command(connection, ref, definition, canonical, verdict)
 
     fired = []
 
@@ -507,7 +510,7 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     if is_history_mount(live):
         raise read_only()  # no policy or agent to run even a read command against
     from gateway.session_local import authorize_local_source
-    if authorize_local_source(authority.runner, live.source) is not True:
+    if home_source is None and authorize_local_source(authority.runner, live.source) is not True:
         raise AuthorityRefusal('permission_denied')
     if capability != 'session:read':
         authority._require_admission_open()
@@ -536,18 +539,19 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     from gateway.platforms.base import MessageEvent
     from gateway.session_command_sink import capture
     typed = '/' + canonical + (' ' + arg if arg else '')
-    event = MessageEvent(text=typed, source=live.source)
+    source = home_source or live.source
+    event = MessageEvent(text=typed, source=source)
     runner = authority.runner
     prompt = None
     # Use the registry's existing busy contract, not a local approximation.
     with (_profile_runtime_scope(home), _session_workspace(runner, live.source), capture() as sink,
           _accepting(before)):
         if authority._handle(ref).execution_state != 'idle':
-            output = await runner._dispatch_busy_slash_command(event, definition, live.route, live.source)
+            output = await runner._dispatch_busy_slash_command(event, definition, live.route, source)
         elif canonical in _PROMPT_COMMANDS:
             await before()  # a no-op unless the turn ended since the check above
             handled, output = await getattr(runner, '_hm_cmd_' + canonical.replace('-', '_'))(
-                event, live.source, live.route)
+                event, source, live.route)
             if not handled:
                 prompt = event.text
         else:
@@ -557,8 +561,8 @@ async def execute_command(connection, ref, params, *, dispatch=False):
                 from gateway.session_setting_commands import commit_reasoning_command
                 await commit_reasoning_command(authority, actor, ref,
                                                *GatewayConfigLoadersMixin._parse_reasoning_command_args(arg))
-            handler = runner._command_handler_table((canonical,))[canonical]
-            output = await handler(event)
+            from gateway.session_home_commands import command_handler
+            output = await command_handler(runner, canonical)(event)
     if canonical in _APPROVAL_COMMANDS:
         # Settle the answered prompt for every viewer now (`approval.settled`), as approval.respond does.
         handle = authority._handle(ref)

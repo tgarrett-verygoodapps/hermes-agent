@@ -490,6 +490,9 @@ class SessionRecoveryMixin(SessionStoreHost):
         listener = getattr(self, "route_named", None)
         if listener is not None and entry is not None:
             listener(session_key, entry.session_id, entry.origin)
+        if entry is not None:
+            from gateway.session_home_history import record
+            record(self, session_key, entry.session_id)  # a home key: /resume lists it from now on
 
     def _row_settled(self, session_id: str) -> None:
         """The route transition that published *session_id* returned (its state.db half done or

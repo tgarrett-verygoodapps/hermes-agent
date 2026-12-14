@@ -42,6 +42,10 @@ approval:
     second_one: "{count} saniye"
     second_other: "{count} saniye"
 gateway:
+  home_session:
+    surface_command: "/{command} ana oturuma değil, yazıldığı yüzeye etki eder: o sohbetten gönderin ya da bu uygulamanın kendi ayarını kullanın."
+    resume_title: "Önceki ana oturumlar"
+    resume_not_home: "'{name}' hiç ana oturum olmadı, bu yüzden burada sürdürülemez. Olanları listelemek için /resume gönderin."
   approval_expired: "⚠️ Onay süresi doldu (ajan artık beklemiyor). Ajanın tekrar denemesini isteyin."
   draining: "⏳ Yeniden başlatmadan önce {count} aktif ajan bekleniyor..."
   goal_cleared: "✓ Hedef temizlendi."

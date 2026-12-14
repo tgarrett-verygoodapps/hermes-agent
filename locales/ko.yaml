@@ -42,6 +42,10 @@ approval:
     second_one: "{count}초"
     second_other: "{count}초"
 gateway:
+  home_session:
+    surface_command: "/{command}은(는) 홈 세션이 아니라 입력한 화면에 적용됩니다. 해당 채팅에서 보내거나 이 앱 자체 설정을 사용하세요."
+    resume_title: "이전 홈 세션"
+    resume_not_home: "'{name}'은(는) 홈 세션이었던 적이 없어 여기서 재개할 수 없습니다. /resume을 보내면 재개할 수 있는 세션을 볼 수 있습니다."
   approval_expired: "⚠️ 승인이 만료되었습니다 (에이전트가 더 이상 대기하지 않습니다). 에이전트에게 다시 시도하도록 요청하세요."
   draining: "⏳ 재시작 전에 활성 에이전트 {count}명을 정리하는 중..."
   goal_cleared: "✓ 목표가 삭제되었습니다."
