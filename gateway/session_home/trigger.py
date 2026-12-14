@@ -112,7 +112,7 @@ def trigger_recovery_route(authority: Any, session_id: str, rows: list, source: 
     origin and the home key. Anything else is ``not_found``, as without a native row."""
     key = authority_home_key(authority)
     entry = authority.runner.session_store.lookup_by_session_key(key) if key else None
-    if (source is None or entry is None or authority.logical_owner(entry.session_id) != session_id or not rows
+    if (key is None or source is None or entry is None or authority.logical_owner(entry.session_id) != session_id or not rows
             or not all(is_trigger_identity(row['request_id']) for row in rows)):
         raise AuthorityRefusal('not_found')
     return source, key

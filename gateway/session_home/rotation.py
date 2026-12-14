@@ -40,7 +40,9 @@ async def take_queued_triggers(runner: Any, session_key: str) -> tuple[Any, list
     """Cancel the home session's queued triggers before ``/new`` interrupts its turn: ``(the old
     conversation's live source, the cancelled rows)``; nothing off the home key."""
     authority = active_authority(runner) if is_home_key(session_key) else None
-    old = _ref(authority, session_key) if authority is not None else None
+    if authority is None:
+        return None, []
+    old = _ref(authority, session_key)
     if old is None or old.session_id not in authority.sessions:
         return None, []
     rows = await asyncio.to_thread(authority_persistence(authority).admissions.list, session_id=old.session_id)
@@ -63,7 +65,9 @@ async def requeue_triggers(runner: Any, session_key: str, taken: tuple[Any, list
     now (the fresh one; the old one if the reset did not happen)."""
     source, rows = taken
     authority = active_authority(runner) if rows else None
-    entry = authority.runner.session_store.lookup_by_session_key(session_key) if authority is not None else None
+    if authority is None:
+        return
+    entry = authority.runner.session_store.lookup_by_session_key(session_key)
     if entry is None:
         return
     new = SessionRef(authority.profile_id, authority.logical_owner(entry.session_id))
