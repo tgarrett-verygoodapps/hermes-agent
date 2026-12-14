@@ -5,13 +5,17 @@ REAL gateway serving the Telegram and Discord stand-ins at once, fake model:
 * with ``home_session.enabled: false`` (principals mapped all the same) the principal's DMs on each
   platform keep their own per-origin sessions, exactly as without the section;
 * on a multiplexed gateway, two profiles each with the switch on get one home session each, in
-  their own state.db, and neither sees the other's history.
+  their own state.db, and neither sees the other's history; each keeps its home session's
+  attachments under its own home.
 """
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from tests.e2e.core.platforms import _contract as C
 from tests.e2e.core.platforms._drv_discord import DiscordDriver
 from tests.e2e.core.platforms._drv_telegram import TelegramDriver
 from tests.e2e.core.platforms._home_rig import HomeRig, start_home_rig, stop_home_rig
@@ -72,3 +76,20 @@ def test_each_profile_has_its_own_home_session(two_profiles: HomeRig) -> None:
     for db in (rig.gw.db_path, work_db):
         live = rig.query("SELECT id FROM sessions WHERE session_key LIKE '%:home' AND ended_at IS NULL", db=db)
         assert len(live) == 1, f"{db}: expected exactly one live home session, got {live}"
+
+
+def test_each_profile_keeps_its_home_session_attachments_under_its_own_home(two_profiles: HomeRig) -> None:
+    rig = two_profiles
+    for token, user_id, home in (("pm-main", None, rig.gw.hermes_home),
+                                 ("pm-work", WORK_PRINCIPAL, rig.gw.hermes_home / "profiles" / "work")):
+        data = f"notes for {token}\n".encode()
+        rig.director.script(token, C.answer(f"A-{token}", f"ack {token}"))
+        inbound = rig.tg.document(f"{token}.pdf", data, "application/pdf", caption=f"keep [in:{token}]", user_id=user_id)
+        rig.wait_reply(rig.tg, inbound.chat_id, f"A-{token}")
+        rig.gw.wait_idle()
+        said = rig.seen_by_model(token)
+        given = [p.rstrip(".") for p in re.findall(r"saved at: (/[^\s\]]+)", said)]
+        store = str(home / "home-session" / "media") + "/"
+        assert len(given) == 1 and given[0].startswith(store), f"{token}: not under {store}: {said}"
+        with open(given[0], "rb") as stored:
+            assert stored.read() == data

@@ -34,4 +34,6 @@ def arm_turn_labels(agent: Any, session_key: Optional[str], source: Any,
         return dict(display_metadata) if display_metadata else None
     platform = source.platform.value
     arm_response_target(agent, surface_target(platform, surface))
-    return {**(display_metadata or {}), INPUT_SOURCE: surface_source(platform, surface)}
+    # A source the input's own preparation already recorded (a voice note: session_home_media) stands.
+    recorded = (display_metadata or {}).get(INPUT_SOURCE)
+    return {**(display_metadata or {}), INPUT_SOURCE: recorded or surface_source(platform, surface)}

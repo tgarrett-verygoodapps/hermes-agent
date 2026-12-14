@@ -282,6 +282,7 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 - The section is read when the gateway starts: restart the gateway after changing it.
 - Mapping a principal does not authorize anyone. The platform's allowlist (`TELEGRAM_ALLOWED_USERS`, ...) still decides who may talk to the agent.
 - Every message in the home session records where it came from or where it was sent. When the agent reads the conversation, each of your messages starts with a short label such as `[from telegram:123456789]`, and each reply with `[sent to telegram:123456789]` (a surface is written `<platform>:<chat id>`). The labels are added only to what the model reads: the stored messages, and what the session shows you, keep the text exactly as it was typed and sent.
+- Voice notes, images and files you send in a DM reach the home session the same way from every platform. A voice note is transcribed with your [speech-to-text](features/voice-mode.md) settings and labeled `[voice note from <surface>]`. Every attachment, the voice clip included, is copied into the profile's `home-session/media/` folder, and the agent is given that copy's path, so it can still open the file in a later turn after the platform's download cache has been cleaned up. Hermes never deletes files from that folder: remove old ones yourself if it grows too large.
 
 ## Cross-Platform Handoff
 
