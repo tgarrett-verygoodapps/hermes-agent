@@ -289,6 +289,8 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 - A reply goes to the surface the message came from. When steering or an interrupt folds a message from another surface into a running turn, the reply goes to the surface of the latest message it took in. When that surface can't take the reply (the app you asked from was closed before the answer, or the platform refused the send), it goes to the home channel instead: the `home_channel` setting of the platform `home_session.home_channel` names (`platforms.<platform>.home_channel`, or `TELEGRAM_HOME_CHANNEL` and the like). Left empty, the first platform under `principals` that has a home channel is used. Each reply records where it actually went, which is what its `[sent to …]` label shows. When the home channel can't take it either, the reply is recorded as `[not delivered to <surface>]` (or `[not delivered]` when no home channel is set), so the agent knows you never saw it.
 - You can ask for a reply somewhere else ("send this to my phone"). The agent then names that surface for its current reply, from the ones the home session already uses (the surfaces you have written from and the home channel), and the reply goes there instead of back to the surface you asked from. Its label reads `[sent to <surface>, chosen by the agent]`. When that surface can't take the reply, it goes where it would have gone otherwise, and the label says so (no "chosen by the agent"). The agent can't send to a chat you have never used. With streaming (`streaming.enabled`) on, a reply streams to the surface you asked from while the agent writes it, so it stays there and is recorded there: the agent's choice of another surface doesn't apply to a streamed reply.
 - Hermes remembers, for each surface, when you last sent something from it and whether it can take a message you didn't ask for.
+- The labels belong to what the model reads, never to what is sent: a label the model copies to the start of its own reply (`[sent to …]`, `[from …]`) is removed before the reply goes out.
+- The agent serving the home session is built for the home session itself, not for the platform user who wrote last, so per-user state keyed by the agent's user (memory providers, the agent cache) is the same from every surface.
 - When the agent schedules something for "here" (a cron job's `origin` delivery, for example), here is the surface the current message came from: from an app, that is the apps, not the DM the home session first heard from.
 - Voice notes, images and files you send in a DM reach the home session the same way from every platform. A voice note is transcribed with your [speech-to-text](features/voice-mode.md) settings and labeled `[voice note from <surface>]`. With `voice.auto_tts` (or `/voice tts`) on, the reply to a voice note is also spoken, as outside the home session, when it goes back to the chat the voice note came from. Every attachment, the voice clip included, is copied into the profile's `home-session/media/` folder, and the agent is given that copy's path, so it can still open the file in a later turn after the platform's download cache has been cleaned up. Hermes never deletes files from that folder: remove old ones yourself if it grows too large.
 
@@ -314,8 +316,14 @@ A [webhook route](messaging/webhooks.mdx) can feed the home session the same way
 
 ```yaml
 home_session:
-  webhook_routes: [github]     # default: [] (every delivery gets a session of its own)
+  webhook_routes: [my-alerts]  # default: [] (every delivery gets a session of its own)
 ```
+
+:::warning[Opt in only routes whose content you write yourself]
+
+Opting a route in declares that what it delivers is yours: it joins your home session as your own input, beside your DMs, with your home session's tools, memory and history. Never opt in a route that carries text someone else can write (a public issue tracker, a form, an inbox, a third-party service's comments): anyone who can make it deliver can then instruct your agent as you. Use such routes as ordinary webhooks, each delivery in a session of its own.
+
+:::
 
 - Each delivery of an opted-in route joins the home session's queue, labelled `[from trigger webhook:<route>]`, and waits for any turn in progress instead of interrupting or steering it. Its output follows the same rules as a scheduled job's: your most recently active surface, else the home channel, and nothing at all on `[SILENT]`.
 - The route's `prompt`, `skills`, filters and script still shape the input, but its `deliver`, `deliver_extra` and `mirror_to_session` options are not used. A provider's retry of a delivery that is already queued is answered `duplicate` and queued once.
@@ -330,7 +338,7 @@ Slash commands typed on any surface act on the home session, so a DM and an app 
 - Other session commands (`/title`, `/status`, `/compress`, `/retry`, ...) act on the home session too, whichever surface typed them.
 - `/stop` or `/new` on one surface also drops input still queued from the others, because they share one queue.
 
-Three commands stay on the surface they were typed on, because each sets that chat's own state rather than the shared conversation's: `/sethome` (mark this chat as the platform's home channel), `/voice` (voice replies in this chat) and `/mute` (silence this chat). In a DM they act on that DM only. An app refuses them and says so, since they would otherwise change a DM's setting; use the app's own setting instead.
+Three commands stay on the surface they were typed on, because each sets that chat's own state rather than the shared conversation's: `/sethome` (mark this chat as the platform's home channel), `/voice` (voice replies in this chat) and `/mute` (silence this chat). In a DM they act on that DM only. An app refuses them and says so, since they would otherwise change a DM's setting. Desktop and the web app don't offer `/sethome` and `/mute` at all and use their own voice mode (the microphone in the composer) instead of `/voice`. To do the same from an app: send `/sethome` or `/mute` from the chat they should change, or set the home channel in config (`home_session.home_channel` and `platforms.<platform>.home_channel`); for spoken replies in an app, use its voice mode.
 
 ## Cross-Platform Handoff
 

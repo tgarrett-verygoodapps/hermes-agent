@@ -149,6 +149,9 @@ def test_what_the_app_said_is_visible_on_each_dm_and_the_reverse(home: HomeRig, 
 
 
 def test_the_prompt_prefix_survives_telegram_then_discord_then_the_app(home: HomeRig, app: AppClient) -> None:
+    """The cached home-session agent is reused across the switches (``align_home_agent`` points it at the new
+    surface and re-runs the stored-prompt restore): the system prompt and tools[] stay byte-identical, and
+    the switch is told on the message. Without that realignment this test fails."""
     home.turn(home.tg, "pf-tg", "one")
     home.turn(home.dc, "pf-dc", "two")
     _app_turn(home, app, "pf-app", "three")
