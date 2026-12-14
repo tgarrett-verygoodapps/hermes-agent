@@ -127,8 +127,8 @@ async def submit_cron_trigger(authority: Any, job: dict, params: Mapping[str, An
         _early_results(authority)[token] = list(early)
         entry = authority.runner.session_store.lookup_by_session_key(key) if key else None
         return {'session_id': entry.session_id if entry is not None else '', 'admission_id': token}
-    row = await admit_trigger(authority, prompt, trigger_source('cron', trigger_name(job)), request_id)
-    return {'session_id': row['target_session_id'], 'admission_id': row['admission_id']}
+    receipt = await admit_trigger(authority, prompt, trigger_source('cron', trigger_name(job)), request_id)
+    return {'session_id': receipt.ref.session_id, 'admission_id': receipt.admission_id}
 
 
 def trigger_status(authority: Any, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:

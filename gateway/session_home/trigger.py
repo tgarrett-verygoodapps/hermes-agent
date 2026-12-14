@@ -21,9 +21,11 @@ from agent.message_labels import INPUT_SOURCE, trigger_source
 from gateway.config import Platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
+from gateway.session_contract import AdmissionReceipt
 from gateway.session_detached import route_entry
 from gateway.session_home.routes import profile_gateway_config
-from gateway.session_home.settings import HomeSettings, home_key, is_home_key, namespace_of, settings_of
+from gateway.session_home.settings import (
+    HomeSettings, authority_home_key, home_key, is_home_key, namespace_of, settings_of)
 from persistence.core.errors import AuthorityRefusal
 
 PRODUCER = 'home-trigger'
@@ -79,9 +81,10 @@ def home_source(authority: Any, settings: HomeSettings, key: str) -> Optional[Se
 
 
 async def admit_trigger(authority: Any, text: str, record: Mapping[str, Any], request_id: str,
-                        replay: Any = None) -> Any:
+                        replay: Any = None) -> AdmissionReceipt:
     """Queue *text* into the profile's home session as an input from trigger *record*. Returns the
-    admission row (an existing one for a retried fire; *replay*, an ``AdmissionReplay``, says which)."""
+    admission's ``AdmissionReceipt`` (an existing one for a retried fire; *replay*, an
+    ``AdmissionReplay``, says which)."""
     namespace = namespace_of(authority)
     settings = settings_of(namespace)
     if settings is None or not namespace:
@@ -101,6 +104,18 @@ async def admit_trigger(authority: Any, text: str, record: Mapping[str, Any], re
                                    TRIGGER_METADATA: dict(record)})
     return await authority.admit_automation(authority.runner._adapter_for_source(live.source), event, identity,
                                             replay=replay)
+
+
+def trigger_recovery_route(authority: Any, session_id: str, rows: list, source: Any) -> tuple[Any, str]:
+    """``(source, route)`` that boot recovery binds a home session to when every admission it holds is a
+    trigger (no DM reached it yet, so there is no native row to take them from): the routing entry's
+    origin and the home key. Anything else is ``not_found``, as without a native row."""
+    key = authority_home_key(authority)
+    entry = authority.runner.session_store.lookup_by_session_key(key) if key else None
+    if (source is None or entry is None or authority.logical_owner(entry.session_id) != session_id or not rows
+            or not all(is_trigger_identity(row['request_id']) for row in rows)):
+        raise AuthorityRefusal('not_found')
+    return source, key
 
 
 def snapshot_home_trigger(authority: Any, adapter: Any, event: Any, identity: str, entry: Any) -> tuple:

@@ -22,6 +22,7 @@ from gateway.session_contract import (
 )
 from gateway.run_inbound_reaped import evict_reaped_agent_off_loop
 from gateway.session_events import READ_THEN_LOCK_READS, SessionEvents
+from gateway.session_home.trigger import trigger_recovery_route
 from gateway.session_live_listing import masked_pending, shown_before_read
 from gateway.session_pending_controls import PendingControls
 from gateway.session_persistence import authority_persistence
@@ -945,11 +946,10 @@ class SessionAuthority:
                 rows = [admission_row(row) for row in authority_persistence(self).admissions.list(
                     session_id=sid, pending_only=False)]
                 native = [row for row in rows if 'native_text_v1' in row['payload']]
-                if not native:
-                    raise AuthorityRefusal('not_found')
                 target = self.physical_target(SessionRef(self.profile_id, sid))
-                source, route = await check_native_route(self.runner, native[-1]['payload'], target,
-                                                    available_source, adapter)
+                source, route = (await check_native_route(self.runner, native[-1]['payload'], target, available_source,
+                                                          adapter) if native
+                                 else trigger_recovery_route(self, sid, rows, available_source))  # home session
                 for row in rows:
                     if row['status'] != 'queued':
                         continue

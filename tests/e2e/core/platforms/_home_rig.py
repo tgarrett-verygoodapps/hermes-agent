@@ -46,6 +46,12 @@ class Gate:
     def release(self, token: str) -> None:
         self._held[token].set()
 
+    def release_all(self) -> None:
+        """Stop holding anything (a held request whose gateway was stopped answers into a closed socket)."""
+        for held in self._held.values():
+            held.set()
+        self._held.clear()
+
     def wait_arrived(self, token: str) -> None:
         assert self.arrived[token].wait(C.TURN_TIMEOUT), f"{token}: its turn never reached the model"
 
