@@ -1,4 +1,4 @@
-"""Media in the shared pipeline for home-session inputs (verygoodapps/hermes-dev#10, spec #1).
+"""Media in the shared pipeline for home-session inputs.
 
 Voice notes, images and files the principal sends on any messaging platform reach the home session
 already normalized, with no adapter changes: voice through the shared transcription, labeled as a

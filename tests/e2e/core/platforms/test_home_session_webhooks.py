@@ -1,4 +1,4 @@
-"""Webhook triggers into the home session (verygoodapps/hermes-dev#7, spec #1).
+"""Webhook triggers into the home session.
 
 A webhook route opted in through ``home_session.webhook_routes`` no longer gives each delivery a
 session of its own: the delivery's input joins the home session's queue with the route as its

@@ -1,4 +1,4 @@
-"""Where the home session's responses go (verygoodapps/hermes-dev#5, spec #1).
+"""Where the home session's responses go.
 
 A reply to an input goes to the surface the input came from; when that surface can't receive it
 goes to the home channel. Every delivered response records the target it actually reached, and the

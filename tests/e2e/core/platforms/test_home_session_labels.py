@@ -1,4 +1,4 @@
-"""Source and response-target labels in the home session (verygoodapps/hermes-dev#3, spec #1).
+"""Source and response-target labels in the home session.
 
 Every input that lands in the home session records where it came from, and every response records
 where it was sent, as structured data on the stored message. The model request carries a short

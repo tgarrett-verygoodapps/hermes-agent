@@ -1,4 +1,4 @@
-"""One lane across every surface of the home session (verygoodapps/hermes-dev#4).
+"""One lane across every surface of the home session.
 
 The principal's Telegram and Discord DMs and an app client all feed the home session's one queue.
 Each messaging adapter keeps its own busy guard, but they key the same session, so inputs arriving at

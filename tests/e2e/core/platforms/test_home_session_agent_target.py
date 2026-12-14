@@ -1,4 +1,4 @@
-"""The agent chooses where its reply goes (verygoodapps/hermes-dev#8, spec #1).
+"""The agent chooses where its reply goes.
 
 On a home-session turn the agent can name the response target of its current reply
 (``set_response_target``): "send this to my phone". The response-target policy takes that as an

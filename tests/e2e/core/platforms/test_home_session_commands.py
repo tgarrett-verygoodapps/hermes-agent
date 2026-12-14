@@ -1,4 +1,4 @@
-"""Slash commands and the home-session lifecycle (verygoodapps/hermes-dev#9).
+"""Slash commands and the home-session lifecycle.
 
 With the switch on, a command typed on any surface (the principal's Telegram or Discord DM, or an
 app client on ``/api/ws``) acts on the profile's home session through the gateway's shared command

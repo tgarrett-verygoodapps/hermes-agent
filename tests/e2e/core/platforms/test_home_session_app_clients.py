@@ -1,4 +1,4 @@
-"""App clients as surfaces of the home session, one lane across every surface (verygoodapps/hermes-dev#4).
+"""App clients as surfaces of the home session, one lane across every surface.
 
 With the switch on, the desktop / webapp / mobile apps attach to the profile's home session on the
 gateway's ``/api/ws`` like any viewer, and their inputs carry their own source. Every surface (the

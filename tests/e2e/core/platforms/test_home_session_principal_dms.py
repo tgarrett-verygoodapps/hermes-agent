@@ -1,4 +1,4 @@
-"""Home session tracer bullet (verygoodapps/hermes-dev#2, spec #1): with ``home_session.enabled``, a
+"""Home session tracer bullet (NousResearch/hermes-agent#4335): with ``home_session.enabled``, a
 DM from the principal on any messaging platform runs its turn in the profile's one home session and
 the reply goes back to the DM it came from. REAL gateway serving the Telegram and Discord stand-ins
 at once, fake model; assertions are what each chat shows, what the model received, and state.db."""

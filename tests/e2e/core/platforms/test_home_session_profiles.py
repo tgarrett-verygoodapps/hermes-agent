@@ -1,4 +1,4 @@
-"""Home session is per profile and off by default (verygoodapps/hermes-dev#2, spec #1).
+"""Home session is per profile and off by default.
 
 REAL gateway serving the Telegram and Discord stand-ins at once, fake model:
 

@@ -1,4 +1,4 @@
-"""Scheduled-job triggers into the home session (verygoodapps/hermes-dev#6, spec #1).
+"""Scheduled-job triggers into the home session.
 
 A job opted in through ``home_session.cron_jobs`` no longer runs in a session of its own: its input
 joins the home session's queue with the trigger as its source, and never interrupts or steers a turn
