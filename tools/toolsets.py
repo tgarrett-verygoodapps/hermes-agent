@@ -258,6 +258,9 @@ RETIRED_CORE_BUNDLES = {"hermes-weixin": _bundle("Weixin toolset (retired; Weixi
 
 # Toolset -> the session platforms it exists for, from the specs that carry ``platforms``.
 TOOLSET_SESSION_PLATFORMS = {name: spec["platforms"] for name, spec in TOOLSETS.items() if "platforms" in spec}
+# Never part of "all", "*" or an unrestricted selection: a session gets these only when named, the
+# platform-gated ones by a profile's config, home_session by the gateway on a home-session turn.
+NAMED_ONLY_TOOLSETS = frozenset(TOOLSET_SESSION_PLATFORMS) | {HOME_SESSION_TOOLSET}
 
 # Captured before create_custom_toolset() can add user-named tools: shared metrics may export only
 # these names, so a plugin, MCP server or custom toolset name never leaves the machine.
@@ -426,12 +429,12 @@ def resolve_toolset(name: str, visited: set[str] | None = None, *, include_regis
                 return list(cached)
         visited = set()
 
-    # "all"/"*" span every toolset so new toolsets are included automatically, except the ones a
-    # session platform gates: a profile gets those only when its config names them.
+    # "all"/"*" span every toolset so new toolsets are included automatically, except the named-only
+    # ones (NAMED_ONLY_TOOLSETS).
     if name in {"all", "*"}:
         all_tools: set[str] = set()
         for toolset_name in get_toolset_names():
-            if toolset_name not in TOOLSET_SESSION_PLATFORMS:
+            if toolset_name not in NAMED_ONLY_TOOLSETS:
                 all_tools.update(resolve_toolset(toolset_name, visited.copy(), include_registry=include_registry))
         return sorted(all_tools)
 
@@ -663,7 +666,7 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
         _apply_toolset_selection(tools, enabled, quiet_mode, disable=False)
     else:
         for ts_name in get_all_toolsets():
-            if ts_name not in TOOLSET_SESSION_PLATFORMS:
+            if ts_name not in NAMED_ONLY_TOOLSETS:
                 tools.update(resolve_toolset(ts_name))
     # Disabled toolsets are always subtracted LAST, so a tool in a disabled
     # toolset is stripped even when a composite (hermes-cli) re-enables it.

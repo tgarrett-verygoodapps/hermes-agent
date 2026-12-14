@@ -28,11 +28,12 @@ logger = logging.getLogger(__name__)
 
 
 def home_turn_toolsets(session_key: Optional[str], enabled: Optional[Sequence[str]]) -> Any:
-    """*enabled* plus the ``home_session`` toolset on a home-session turn; *enabled* as is otherwise
-    (None, "every toolset", is left alone: the profile check keeps the tool out of it when the switch
-    is off)."""
-    if enabled is None or not is_home_key(session_key) or settings_for(session_key) is None:
+    """*enabled* plus the ``home_session`` toolset on a home-session turn (None, every toolset, becomes
+    ``all`` plus it: no unrestricted selection carries it); *enabled* as is otherwise."""
+    if not is_home_key(session_key) or settings_for(session_key) is None:
         return enabled
+    if enabled is None:
+        return ["all", HOME_SESSION_TOOLSET]
     return list(enabled) if HOME_SESSION_TOOLSET in enabled else [*enabled, HOME_SESSION_TOOLSET]
 
 
