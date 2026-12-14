@@ -273,6 +273,7 @@ home_session:
   principals:              # your user id on each platform
     telegram: "123456789"
     discord: "200000000000000111"
+  home_channel: telegram   # where replies go when the surface that asked can't take them
 ```
 
 With `home_session.enabled` on, a DM from the id that `home_session.principals` maps for its platform runs in the profile's home session, and the reply goes back to the DM it came from. A Telegram DM and a Discord DM therefore share one history, and the per-chat session those DMs would otherwise use is never created. Everything else keeps its own session: group chats and channels (even your own messages there), threads outside your DM, and DMs from anyone whose id is not mapped. With the switch off, sessions behave exactly as before.
@@ -285,6 +286,9 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 - The desktop, web and mobile apps open the home session by default and take part in it like your DMs. What you type in an app is labelled with the app (`[from desktop:<client name>]`), its replies appear in the apps attached to the session and are not sent to any DM, and what you said in a DM is in the conversation the app continues, and the other way round.
 - Your DMs and the apps share one queue. Two messages arriving at the same moment on different surfaces never run at once, and `display.busy_input_mode` (interrupt, steer or queue) applies to a message whichever surface it came from: a DM sent while an app's turn runs interrupts, steers or queues behind it, and the apps follow the same setting.
 - The system prompt stays the same whichever surface you write from, so switching between Telegram, Discord and an app keeps the provider's prompt cache. Which surface a message came from (and that surface's own notes, such as what the agent cannot do on Discord) is told to the agent on that message instead.
+- A reply goes to the surface the message came from. When steering or an interrupt folds a message from another surface into a running turn, the reply goes to the surface of the latest message it took in. When that surface can't take the reply (the app you asked from was closed before the answer, or the platform refused the send), it goes to the home channel instead: the `home_channel` setting of the platform `home_session.home_channel` names (`platforms.<platform>.home_channel`, or `TELEGRAM_HOME_CHANNEL` and the like). Left empty, the first platform under `principals` that has a home channel is used. Each reply records where it actually went, which is what its `[sent to …]` label shows.
+- Hermes remembers, for each surface, when you last sent something from it and whether it can take a message you didn't ask for.
+- When the agent schedules something for "here" (a cron job's `origin` delivery, for example), here is the surface the current message came from: from an app, that is the apps, not the DM the home session first heard from.
 - Voice notes, images and files you send in a DM reach the home session the same way from every platform. A voice note is transcribed with your [speech-to-text](features/voice-mode.md) settings and labeled `[voice note from <surface>]`. Every attachment, the voice clip included, is copied into the profile's `home-session/media/` folder, and the agent is given that copy's path, so it can still open the file in a later turn after the platform's download cache has been cleaned up. Hermes never deletes files from that folder: remove old ones yourself if it grows too large.
 
 ### Commands in the home session

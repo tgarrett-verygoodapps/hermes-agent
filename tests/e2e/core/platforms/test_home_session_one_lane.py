@@ -12,6 +12,7 @@ busy mode, started on first use.
 
 from __future__ import annotations
 
+import json
 from typing import Callable
 
 import pytest
@@ -138,6 +139,17 @@ def test_the_busy_mode_applies_to_a_dm_arriving_during_an_app_turn(lane: Callabl
     assert any(f"long job [in:{app_token}]" in text for text in joined), joined
     assert any(f"also this [in:{dm_token}]" in text for text in joined), joined
     assert done["params"]["session_id"] == sid
+    # The merged turn answers its latest input, the DM's: the reply goes to Discord (the apps still
+    # see every turn on the session's stream), and the joined input keeps its own source.
+    rig.wait_reply(rig.dc, dc_in.chat_id, f"A-{dm_token}")
+    dc_surface = f"discord:{dc_in.chat_id}"
+    target = rig.query("SELECT display_metadata FROM messages WHERE role='assistant' AND content LIKE ?",
+                       (f"%{C.head(f'A-{dm_token}')}%",))
+    assert [json.loads(row[0])["response_target"]["surface"] for row in target] == [dc_surface], target
+    sources = [json.loads(row[0] or "{}").get("input_source") for row in rig.query(
+        "SELECT display_metadata FROM messages WHERE role='user' AND content LIKE ?", (f"%[in:{dm_token}]%",))]
+    assert [source and source["surface"] for source in sources] == [dc_surface], sources
+    assert any(text.startswith(f"[from {dc_surface}]") for text in joined if f"[in:{dm_token}]" in text), joined
 
 
 @pytest.mark.parametrize("mode", MODES)

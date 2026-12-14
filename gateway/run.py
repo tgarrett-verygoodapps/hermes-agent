@@ -3682,8 +3682,8 @@ class GatewayRunner(
         """Set session context variables (contextvars, not os.environ, so concurrent messages can't
         overwrite each other). Returns reset tokens for ``_clear_session_env`` in a ``finally``."""
         from gateway.session_context import set_session_vars
-        from gateway.session_detached import session_env_source
-        source = session_env_source(self, context.source)
+        from gateway.session_home_delivery import env_source
+        source = env_source(self, context)  # session_env_source; on the home session "here" is this input's surface
         # Can async tools wake a later turn here? Default True (CLI/unknown); api_server declares False.
         _adapter = (getattr(self, "adapters", None) or {}).get(source.platform)
         _async_delivery = getattr(_adapter, "supports_async_delivery", True)

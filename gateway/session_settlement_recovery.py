@@ -411,11 +411,16 @@ async def settle_and_deliver(authority, live, ref, row, response, outcome):
             reset = authority.deferred_resets.pop(live.route, None)
         await authority._run_deferred_reset(live.route, reset)
         from gateway.session_ingress import deliver_settled, fire_post_delivery
+        from gateway.session_home_delivery import deliver_reply
+        # A home-session reply goes where the response-target policy says; its waiter sends nothing.
+        home_sent = await deliver_reply(authority, admission_id, response)
         await deliver_settled(authority, admission_id)
         await fire_post_delivery(authority, admission_id)
-        await authority._resolve_settled_waiter(admission_id, response)
+        await authority._resolve_settled_waiter(admission_id, None if home_sent else response)
         return True
     finally:
+        from gateway.session_home_delivery import drop_reply
+        drop_reply(authority, admission_id)  # not owed once the turn did not settle
         # A resolution that raced this drain handed its collection here (``_resolved_unknown``):
         # honour it on every exit, settled or not.
         owed = admission_id in getattr(authority, '_drain_owned_collection', ())

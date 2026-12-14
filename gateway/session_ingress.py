@@ -148,8 +148,10 @@ async def _hand_over_turn_marker(authority, admission_id, event):
         adopter._hermes_run_generation = getattr(event, '_hermes_run_generation', None)
         _hand_back_delivery_choice(event, adopter)
         return
-    if admission_id in authority.pending_deliveries:
-        # Released by ``deliver_settled``, also when settlement failed and dropped the delivery.
+    from gateway.session_home_delivery import home_replies
+    if admission_id in authority.pending_deliveries or admission_id in home_replies(authority):
+        # Released by ``deliver_settled`` (``deliver_reply`` for a home-session reply), also when
+        # settlement failed and dropped the delivery.
         _held_markers(authority)[admission_id] = event
         return
     await _release_turn_marker(authority, event)
@@ -378,6 +380,8 @@ async def execute_admission(authority, ref, row):
     captured = {}
     result_token = execution_result.set(captured)
     token = executing_admission.set(True)
+    from gateway.session_home_delivery import close_turn, open_turn
+    home_token = open_turn(authority, live, ref)  # a home-session turn: its reply goes where the policy says
     # This drain, not the handler's unwind, releases the turn's crash marker (see below).
     event._turn_marker_handoff = True
     handed = False
@@ -413,7 +417,8 @@ async def execute_admission(authority, ref, row):
             authority.pending_results[row['admission_id']] = {
                 'result': result, 'usage': captured.get('usage', {}),
                 **({'session_usage': captured['session_usage']} if 'session_usage' in captured else {})}
-            if not is_api and response:
+            planned = home_token is not None and await _plan_home_reply(authority, live, ref, row, event, home, captured, response)
+            if not is_api and response and not planned:
                 adapter = authority.runner._adapter_for_source(event.source)
                 if adapter is not None:
                     # A recovered turn with no live delivery waiter: the drain sends this only after
@@ -435,11 +440,27 @@ async def execute_admission(authority, ref, row):
             _take_post_delivery(authority, row['admission_id'], event, route)
         if not handed:
             await _release_turn_marker(authority, event)
+        close_turn(home_token)
         executing_admission.reset(token)
         execution_result.reset(result_token)
         api_execution.reset(api_token)
         admission_author.reset(author_token)
         viewer_turn.reset(viewer_token)
+
+
+async def _plan_home_reply(authority, live, ref, row, event, home, captured, response):
+    """A home-session turn: record the principal's activity per surface, and when the turn ran and
+    answered a principal input, hand its reply to the drain's policy delivery
+    (``gateway/session_home_delivery.py``). True when the reply is planned there."""
+    from gateway.session_home_delivery import home_replies, plan_reply, record_activity
+    await record_activity(authority, ref, event)
+    if not response or not ('result' in captured or 'terminal_result' in captured):
+        return False  # a command's answer or nothing: no turn ran, the reply goes out as before
+    plan = plan_reply(authority, live, ref, event, home)
+    if plan is None:
+        return False
+    home_replies(authority)[row['admission_id']] = plan
+    return True
 
 
 def _adapter_turn(adapter, event):

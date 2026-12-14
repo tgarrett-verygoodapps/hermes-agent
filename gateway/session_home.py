@@ -45,6 +45,9 @@ class HomeSettings:
     enabled: bool = False
     # platform value -> the principal's user id on that platform
     principals: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # the platform whose ``platforms.<p>.home_channel`` a response falls back to ("" = the first
+    # principal platform that has one)
+    home_channel: str = ''
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any] | None) -> HomeSettings:
@@ -53,7 +56,8 @@ class HomeSettings:
         principals = {str(platform).strip().lower(): str(uid).strip()
                       for platform, uid in section.principals.items()
                       if uid is not None and str(uid).strip()}
-        return cls(enabled=section.enabled, principals=MappingProxyType(principals))
+        return cls(enabled=section.enabled, principals=MappingProxyType(principals),
+                   home_channel=str(section.home_channel or '').strip().lower())
 
 
 # key namespace (``agent:<ns>``) -> that profile's settings. Keyed by namespace, never by the
@@ -90,6 +94,11 @@ def enabled_home_keys() -> tuple[str, ...]:
     """The home key of every profile this process serves with the switch on. A profile's sessions
     live in its own state.db, so in any one store at most one of them names a session."""
     return tuple(home_key(namespace) for namespace in sorted(_SETTINGS))
+
+
+def settings_for(key: Any) -> Optional[HomeSettings]:
+    """The settings of the profile whose home key *key* is, else None."""
+    return _SETTINGS.get(key.rsplit(':', 1)[0]) if is_home_key(key) else None
 
 
 def is_home_key(key: Any) -> bool:

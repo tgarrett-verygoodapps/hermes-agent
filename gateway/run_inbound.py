@@ -779,10 +779,14 @@ class GatewayInboundMixin(
         steer_text = (event.text or "").strip()
         steered = False
         if self._hm_text_only(event) and steer_text and hasattr(running_agent, "steer"):
+            from gateway.session_home_delivery import stage_folded_input, withdraw_folded_input
+            staged = stage_folded_input(_quick_key, running_agent, event)
             try:
                 steered = self._steer_running_agent(running_agent, self._steer_text_with_origin(steer_text, event))
             except Exception as exc:
                 logger.warning("PRIORITY steer failed for session %s: %s", _quick_key, exc)
+            if not steered:
+                withdraw_folded_input(running_agent, staged)
         if steered:
             self._fold_into_running_turn(running_agent, _quick_key, event)
             logger.debug("PRIORITY steer for session %s", _quick_key)

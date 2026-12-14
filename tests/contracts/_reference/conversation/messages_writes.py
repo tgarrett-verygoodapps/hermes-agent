@@ -326,6 +326,20 @@ class MessageWritesMixin(MessageBase):
                 return True
         return False
 
+    def set_latest_display_metadata_key(self, session_id: SessionId, *, role: str, key: str, value: JsonValue) -> bool:
+        scope = self._backend.scope
+        transcript = self._transcript(scope, session_id)
+        if transcript is None or not key:
+            return False
+        for row in reversed(transcript.active()):
+            metadata = row.message.display_metadata
+            if row.message.role == role and isinstance(metadata, Mapping) and key in metadata:
+                updated = {**copy.deepcopy(dict(metadata)), key: copy.deepcopy(value)}
+                row.message = replace(row.message, display_metadata=updated)
+                self._bump_transcript_revision(scope, session_id)
+                return True
+        return False
+
     def set_latest_user_api_content(self, session_id: SessionId, content: JsonValue, api_content: str) -> bool:
         scope = self._backend.scope
         transcript = self._transcript(scope, session_id)

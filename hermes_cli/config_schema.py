@@ -467,9 +467,17 @@ class HomeSessionSection(SectionSchema):
             FieldKind.MAP,
             hint="Set home_session.principals to a mapping of platform name to the principal's user id.",
         ),
+        FieldSpec(
+            "home_channel",
+            "",
+            FieldKind.STR,
+            hint="Set home_session.home_channel to the platform whose home channel replies fall back to "
+                 "(e.g. telegram), or leave it empty.",
+        ),
     )
     enabled: bool
     principals: Mapping[str, Any]
+    home_channel: str
 
 
 def validate_registered_sections(config: Mapping[str, Any]) -> list[ConfigIssue]:

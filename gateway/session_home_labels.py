@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
-from agent.message_labels import INPUT_SOURCE, arm_response_target, surface_source, surface_target
+from agent.message_labels import INPUT_SOURCE, start_turn_labels, surface_source, surface_target
 from gateway.session_home import is_home_key
 
 
@@ -40,10 +40,13 @@ def arm_turn_labels(agent: Any, session_key: Optional[str], source: Any,
     with the input's source added. Off the home key: no target, metadata returned unchanged."""
     found = turn_surface(source) if is_home_key(session_key) else None
     if found is None:
-        arm_response_target(agent, None)
+        start_turn_labels(agent, None)
         return dict(display_metadata) if display_metadata else None
     platform, surface, _lines = found
-    arm_response_target(agent, surface_target(platform, surface))
+    # Provisional: the delivery records the target the reply actually reached over it.
+    start_turn_labels(agent, surface_target(platform, surface))
+    from gateway.session_home_delivery import bind_agent
+    bind_agent(agent)
     # A source the input's own preparation already recorded (a voice note: session_home_media) stands.
     recorded = (display_metadata or {}).get(INPUT_SOURCE)
     return {**(display_metadata or {}), INPUT_SOURCE: recorded or surface_source(platform, surface)}

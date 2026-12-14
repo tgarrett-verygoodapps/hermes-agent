@@ -449,6 +449,23 @@ def set_latest_matching_message_display_kind(holder: StoreHolder, session_id: st
     return holder._execute_write(_do)
 
 
+def set_latest_display_metadata_key(holder: StoreHolder, session_id: str, *, role: str, key: str, value: Any) -> bool:
+    """Set one display-metadata key on this turn's freshly persisted row (newest active row of *role*
+    already carrying *key*, e.g. a response's target once its delivery is known); the rest stays."""
+    if not session_id or not key:
+        return False
+    def _do(conn):
+        rows = conn.execute("SELECT id, display_metadata FROM messages WHERE session_id = ? AND role = ? "
+            "AND active = 1 AND display_metadata IS NOT NULL ORDER BY id DESC", (session_id, role))
+        for row_id, raw in rows:
+            meta = _decode_display_metadata(raw)
+            if isinstance(meta, dict) and key in meta:
+                conn.execute(_SET_DISPLAY_META_SQL, (_encode_display_metadata({**meta, key: value}), row_id))
+                return True
+        return False
+    return holder._execute_write(_do)
+
+
 def _reaction_list(holder: StoreHolder, meta: Optional[dict[str, Any]]) -> list[dict[str, Any]]:
     """Well-formed (dict) reactions stored under ``REACTIONS_METADATA_KEY``."""
     reactions = (meta or {}).get(REACTIONS_METADATA_KEY)

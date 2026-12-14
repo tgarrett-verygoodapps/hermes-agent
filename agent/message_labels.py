@@ -14,7 +14,9 @@ An input's source (``input_source``) is ``{kind, platform, surface, trigger}``:
 * ``kind`` ``"trigger"``: ``trigger`` names the trigger (``"cron:<job>"``, ``"webhook:<route>"``),
   ``surface`` None;
 * ``voice_note`` ``True`` (present only then): the principal spoke the input as a voice note, and its
-  text is the shared transcription's.
+  text is the shared transcription's;
+* ``earlier`` (present only then): the surfaces (or triggers) of inputs joined into the same message
+  before this one, oldest first: a mid-turn message that steering built from inputs on two surfaces.
 
 A response's target (``response_target``) is ``{kind, platform, surface, chosen_by}``:
 
@@ -29,6 +31,7 @@ changes the target during the turn (an agent's own choice, a silent end) only re
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping, MutableMapping, Optional
 
 INPUT_SOURCE = "input_source"
@@ -40,7 +43,11 @@ SOURCE_KINDS = frozenset({"surface", "trigger"})
 TARGET_KINDS = frozenset({"surface", "silent"})
 CHOOSERS = frozenset({"policy", "agent"})
 
+EARLIER = "earlier"
+
 _PENDING_TARGET = "_response_target_pending"
+_STAMPED_TARGET = "_response_target_stamped"
+_STAGED_SOURCES = "_input_sources_staged"
 
 
 def _name(value: Any) -> Optional[str]:
@@ -94,6 +101,9 @@ def source_label(source: Mapping[str, Any]) -> Optional[str]:
     None for a record that is not well formed."""
     kind = source.get("kind")
     if kind == "surface" and (surface := _name(source.get("surface"))):
+        earlier = [name for name in source.get(EARLIER) or () if _name(name)]
+        if earlier:
+            surface = ", then ".join([*earlier, surface])
         return f"[voice note from {surface}]" if source.get(VOICE_NOTE) is True else f"[from {surface}]"
     if kind == "trigger" and (trigger := _name(source.get("trigger"))):
         return f"[from trigger {trigger}]"
@@ -140,16 +150,32 @@ def label_wire_message(message: Any, wire: MutableMapping[str, Any]) -> None:
 
 def arm_response_target(agent: Any, target: Optional[Mapping[str, Any]]) -> None:
     """Set the target this turn's response will record (None: record none). Assigned on every
-    turn, so a reused agent never stamps a stale target; call again mid-turn to change it."""
+    turn, so a reused agent never stamps a stale target; call again mid-turn to change it. The
+    first call of a turn also forgets the previous turn's stamp and staged sources."""
     setattr(agent, _PENDING_TARGET, dict(target) if target is not None else None)
 
 
+def start_turn_labels(agent: Any, target: Optional[Mapping[str, Any]]) -> None:
+    """A new turn: arm *target* and forget everything the previous turn left on *agent*."""
+    arm_response_target(agent, target)
+    setattr(agent, _STAMPED_TARGET, None)
+    setattr(agent, _STAGED_SOURCES, [])
+
+
+def stamped_target(agent: Any) -> Optional[dict[str, Any]]:
+    """The target this turn's final message recorded (an agent's own choice included), else None."""
+    target = getattr(agent, _STAMPED_TARGET, None)
+    return dict(target) if isinstance(target, dict) else None
+
+
 def stamp_response_target(agent: Any, message: MutableMapping[str, Any]) -> None:
-    """Record the armed target on *message* (the turn's final assistant message), once."""
+    """Record the armed target on *message* (the turn's final assistant message), once. The
+    delivery records the target it actually reached over it afterwards."""
     target = getattr(agent, _PENDING_TARGET, None)
     if not isinstance(target, dict):
         return
     setattr(agent, _PENDING_TARGET, None)
+    setattr(agent, _STAMPED_TARGET, dict(target))
     metadata = message.get("display_metadata")
     message["display_metadata"] = {**(metadata if isinstance(metadata, dict) else {}), RESPONSE_TARGET: target}
 
@@ -161,3 +187,55 @@ def label_replay_fields(message: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(metadata, Mapping):
         return {}
     return {key: dict(metadata[key]) for key in LABEL_FIELDS if isinstance(metadata.get(key), Mapping)}
+
+
+def stage_input_source(agent: Any, source: Mapping[str, Any]) -> None:
+    """An input joined *agent*'s running turn (steer, redirect): the next mid-turn user message built
+    from the joined text records *source* (:func:`stamp_staged_sources`)."""
+    staged = getattr(agent, _STAGED_SOURCES, None)
+    setattr(agent, _STAGED_SOURCES, [*(staged if isinstance(staged, list) else []), dict(source)])
+
+
+def withdraw_input_source(agent: Any, source: Mapping[str, Any]) -> None:
+    """The input staged as *source* did not join the turn after all."""
+    staged = getattr(agent, _STAGED_SOURCES, None)
+    if isinstance(staged, list) and dict(source) in staged:
+        staged.reverse()
+        staged.remove(dict(source))
+        staged.reverse()
+
+
+def stamp_staged_sources(agent: Any, row: dict[str, Any]) -> dict[str, Any]:
+    """Record the sources of the inputs staged so far on *row* (a mid-turn user message steering or a
+    redirect built from them): the latest one, with every earlier one's surface under ``earlier``.
+    Nothing staged: *row* is returned untouched."""
+    staged = getattr(agent, _STAGED_SOURCES, None)
+    if not isinstance(staged, list) or not staged:
+        return row
+    setattr(agent, _STAGED_SOURCES, [])
+    *before, latest = staged
+    names = [_name(s.get("surface")) or _name(s.get("trigger")) for s in before]
+    record = {**latest, EARLIER: [n for n in names if n]} if any(names) else dict(latest)
+    metadata = row.get("display_metadata")
+    row["display_metadata"] = {**(metadata if isinstance(metadata, dict) else {}), INPUT_SOURCE: record}
+    return row
+
+
+# A leading label a model copied from its own history (``[sent to telegram:1]``) is never sent.
+_ECHOED_LABEL = re.compile(
+    r"\A(?:[ \t]*\[(?:sent to [^\]\n]+|nothing sent[^\]\n]*|(?:voice note )?from [^\]\n]+)\](?!\()[ \t]*(?:\r?\n)?)+")
+
+
+def strip_echoed_labels(text: Any) -> Any:
+    """*text* without the source / target labels a model echoed at its start (labels belong to the
+    request copy only); any other value is returned as is."""
+    return _ECHOED_LABEL.sub("", text, count=1) if isinstance(text, str) else text
+
+
+def strip_armed_echo(agent: Any, text: Any, changed: bool = False) -> tuple[Any, bool]:
+    """``(text, changed)``: :func:`strip_echoed_labels` applied for a turn that records a target (a
+    labelled conversation); *changed* becomes True when a label was removed."""
+    if not isinstance(getattr(agent, _PENDING_TARGET, None), dict):
+        return text, changed
+    stripped = strip_echoed_labels(text)
+    return stripped, changed or stripped != text
