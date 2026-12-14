@@ -487,12 +487,20 @@ class HomeSessionSection(SectionSchema):
             FieldKind.LIST,
             hint="Set home_session.cron_jobs to a list of scheduled job names or ids whose runs join the home session.",
         ),
+        FieldSpec(
+            "webhook_routes",
+            [],
+            FieldKind.LIST,
+            hint="Set home_session.webhook_routes to a list of webhook route names whose deliveries join the home "
+                 "session.",
+        ),
     )
     enabled: bool
     principals: Mapping[str, Any]
     home_channel: str
     active_window_minutes: int
     cron_jobs: list
+    webhook_routes: list
 
 
 def validate_registered_sections(config: Mapping[str, Any]) -> list[ConfigIssue]:
