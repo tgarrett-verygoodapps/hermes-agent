@@ -416,7 +416,7 @@ def automation_display_metadata(metadata):
 _AUTOMATION_METADATA = frozenset({'gateway_session_key', 'gateway_session_id', 'automation_identities',
     'turn_author', 'notification_origin', 'original_trigger_message_id', 'notification_category',
     'display_kind', 'display_text', 'gateway_proven_session_id', 'gateway_completion_ids', 'heartbeat_tick',
-    'completion_wakes_parent', 'completion_resumes_parent', 'requester_user_id', 'plugin_card'})
+    'completion_wakes_parent', 'completion_resumes_parent', 'requester_user_id', 'plugin_card', 'home_trigger'})
 
 
 def admission_display(payload):
@@ -538,6 +538,9 @@ def snapshot_automation(authority, adapter, event, identity):
     notification = (automation_notification_metadata(event.metadata) | automation_display_metadata(event.metadata)
                     | _tick_metadata(event.metadata))
     entry = _owner(runner, event, authority)
+    if 'home_trigger' in event.metadata:  # a trigger into the home session borrows no human input
+        from gateway.session_home_trigger import snapshot_home_trigger
+        return snapshot_home_trigger(authority, adapter, event, identity, entry)
     from gateway.session_detached import detached_route_of
     if event.source.platform == Platform.LOCAL or detached_route_of(event.source):
         return snapshot_local_automation(authority, adapter, event, identity, entry)
@@ -713,6 +716,9 @@ def restore_local_automation(authority, ref, row):
         event.metadata['turn_author'] = deepcopy(descriptor['turn_author'])
     if descriptor.get('heartbeat'):
         event._heartbeat_session_id = descriptor['heartbeat']
+    if 'home_trigger' in descriptor:
+        from gateway.session_home_trigger import restore_trigger
+        restore_trigger(event, descriptor)
     return restore_origin(event, descriptor)
 
 

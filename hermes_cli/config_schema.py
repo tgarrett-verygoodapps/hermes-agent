@@ -474,10 +474,25 @@ class HomeSessionSection(SectionSchema):
             hint="Set home_session.home_channel to the platform whose home channel replies fall back to "
                  "(e.g. telegram), or leave it empty.",
         ),
+        FieldSpec(
+            "active_window_minutes",
+            30,
+            FieldKind.INT,
+            hint="Set home_session.active_window_minutes to how many minutes after the principal's last input "
+                 "a surface still counts as active for trigger output (e.g. 30).",
+        ),
+        FieldSpec(
+            "cron_jobs",
+            [],
+            FieldKind.LIST,
+            hint="Set home_session.cron_jobs to a list of scheduled job names or ids whose runs join the home session.",
+        ),
     )
     enabled: bool
     principals: Mapping[str, Any]
     home_channel: str
+    active_window_minutes: int
+    cron_jobs: list
 
 
 def validate_registered_sections(config: Mapping[str, Any]) -> list[ConfigIssue]:

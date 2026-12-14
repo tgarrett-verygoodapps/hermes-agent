@@ -449,14 +449,17 @@ async def execute_admission(authority, ref, row):
 
 
 async def _plan_home_reply(authority, live, ref, row, event, home, captured, response):
-    """A home-session turn: record the principal's activity per surface, and when the turn ran and
-    answered a principal input, hand its reply to the drain's policy delivery
+    """A home-session turn: record the principal's activity per surface, and when the turn ran (a
+    principal's input, or an unprompted one: a trigger, a background result, silent or not), hand its
+    reply to the drain's policy delivery
     (``gateway/session_home_delivery.py``). True when the reply is planned there."""
     from gateway.session_home_delivery import home_replies, plan_reply, record_activity
     await record_activity(authority, ref, event)
-    if not response or not ('result' in captured or 'terminal_result' in captured):
+    if not ('result' in captured or 'terminal_result' in captured):
         return False  # a command's answer or nothing: no turn ran, the reply goes out as before
-    plan = plan_reply(authority, live, ref, event, home)
+    if not response and not event.internal:
+        return False  # a principal's turn with nothing to send keeps the path it had
+    plan = plan_reply(authority, live, ref, event, home, response)
     if plan is None:
         return False
     home_replies(authority)[row['admission_id']] = plan

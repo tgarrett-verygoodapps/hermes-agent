@@ -181,7 +181,8 @@ async def operation(authority, name, params, actor=None):
         from gateway.owner_identity import same_owner
         row = next((r for r in rows if r.request_id == request_id and same_owner(r.principal_id, actor.subject)), None)
         if row is None:
-            return {'status': 'missing', 'result': None}
+            from gateway.session_home_trigger import recover_cron_trigger
+            return await recover_cron_trigger(authority, params, request_id) or {'status': 'missing', 'result': None}
         state = await operation(authority, 'status', {'session_id': sid, 'admission_id': row.admission_id}, actor)
         from gateway.session_local_recovery import restore_local_session
         restore_local_session(authority, sid)
@@ -197,6 +198,10 @@ async def operation(authority, name, params, actor=None):
         return state
     if name == 'submit':
         authority._require_admission_open()
+        from gateway.session_home_trigger import cron_trigger_fire
+        receipt = await cron_trigger_fire(authority, params)
+        if receipt is not None:  # a home-session trigger: queued into the home session, no session of its own
+            return receipt
         from gateway.session_authorities import owner_scope
         # The job id, jobs file and gateway config belong to the OWNING profile.
         with owner_scope(authority):
@@ -219,6 +224,11 @@ async def operation(authority, name, params, actor=None):
         return {'session_id': ref.session_id, 'admission_id': receipt.admission_id}
     if set(params) != {'session_id', 'admission_id'} or name not in {'status', 'cancel'}:
         raise AuthorityRefusal('invalid_params')
+    if name == 'status':
+        from gateway.session_home_trigger import trigger_status
+        queued = await asyncio.to_thread(trigger_status, authority, params)
+        if queued is not None:
+            return queued
     ref = SessionRef(authority.profile_id, params['session_id'])
     authority.authorize(actor, ref, 'session:submit')
     # The firer polls this every <= 2 s per running job: one worker hop reads the row (and a terminal

@@ -11,8 +11,11 @@ reached on the turn's assistant message. The adapter task that received the inpu
 left to send. A reply on an app surface needs no send: the attached apps read every turn on the
 session's event stream.
 
-Nothing is copied into any per-surface session. A turn that answers no principal input (an internal
-wake) keeps the delivery it had: the unprompted rules are for the trigger slice to add.
+A turn that answers no principal input (a trigger's turn, a background result) is planned too: the
+policy's unprompted rules send it to the most recently active surface, else the home channel, and a
+turn that ended on nothing (the silence marker) is recorded as silent with nothing sent. Any known
+surface can be a target (:func:`surface_route`: the turn's inputs, every surface in the activity
+store, the home channel, the agent's own choice). Nothing is copied into any per-surface session.
 
 The same module records the principal's activity per surface (``gateway.session_home_activity``) and
 names, for a turn's session variables, the surface "here" means (:func:`env_source`).
@@ -27,8 +30,8 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from agent.message_labels import (
-    RESPONSE_TARGET, stage_input_source, stamped_target, surface_source, withdraw_input_source)
-from gateway.session_home import is_home_key, settings_for
+    RESPONSE_TARGET, silent_target, stage_input_source, stamped_target, surface_source, withdraw_input_source)
+from gateway.session_home import home_key, is_home_key, namespace_of, settings_for
 from gateway.session_home_policy import Surface, TargetInputs, response_target
 
 logger = logging.getLogger(__name__)
@@ -114,6 +117,15 @@ def _turn_inputs(event: Any) -> list[Any]:
     return [*opener, *getattr(event, '_home_folded', ())]
 
 
+def _turn_records(event: Any) -> list[dict[str, Any]]:
+    """The source records of every input a turn took in, in order: an unprompted opener's (a trigger,
+    a background result) first, then each principal input's."""
+    from gateway.session_home_trigger import unprompted_source
+    opener = unprompted_source(event) if getattr(event, 'internal', False) else None
+    records = [] if opener is None else [opener]
+    return records + [record for inp in _turn_inputs(event) if (record := _input_record(inp)) is not None]
+
+
 # ── activity ───────────────────────────────────────────────────────────────────
 
 def _viewer_surfaces(authority: Any, ref: Any) -> dict[str, bool]:
@@ -156,13 +168,15 @@ async def record_activity(authority: Any, ref: Any, event: Any) -> None:
 # ── the plan ───────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
-class _Route:
-    """One surface the reply can go to, and how: an adapter and an event addressed to its chat."""
+class SurfaceRoute:
+    """One surface a home-session response can go to, and how: an adapter and an event addressed to its
+    chat, or (``app``) the apps attached to the session, which read every turn on its event stream."""
 
     platform: str
     adapter: Any
     event: Any
     app: bool = False
+
 
 
 @dataclass
@@ -171,10 +185,12 @@ class HomeReply:
     route_key: str
     home: Any  # the turn's execution home (``_execution_scope``)
     inputs: tuple[dict[str, Any], ...]
-    routes: dict[str, _Route]
+    routes: dict[str, SurfaceRoute]
     home_channel: Optional[tuple[str, str]]
     agent_target: Optional[dict[str, Any]]
     activity: dict[str, Any] = field(default_factory=dict)
+    silent: bool = False  # the turn ended with nothing to say
+    active_window_s: float = 30 * 60.0
 
 
 def home_replies(authority: Any) -> dict[str, HomeReply]:
@@ -185,7 +201,7 @@ def home_replies(authority: Any) -> dict[str, HomeReply]:
     return found
 
 
-def _home_channel_route(authority: Any, settings: Any) -> Optional[tuple[str, str, _Route]]:
+def _home_channel_route(authority: Any, settings: Any) -> Optional[tuple[str, str, SurfaceRoute]]:
     """``(platform, surface, route)`` of the home channel the profile's replies fall back to."""
     from gateway.config import Platform
     from gateway.platforms.event import MessageEvent
@@ -204,35 +220,81 @@ def _home_channel_route(authority: Any, settings: Any) -> Optional[tuple[str, st
         source = SessionSource(platform=platform, chat_id=str(channel.chat_id), chat_type='dm',
                                thread_id=channel.thread_id, user_id=channel.user_id, chat_name=channel.name)
         event = MessageEvent(text='', source=source)
-        return name, f'{name}:{channel.chat_id}', _Route(name, runner._adapter_for_source(source), event)
+        return name, f'{name}:{channel.chat_id}', SurfaceRoute(name, runner._adapter_for_source(source), event)
     return None
 
 
-def plan_reply(authority: Any, live: Any, ref: Any, event: Any, home: Any) -> Optional[HomeReply]:
-    """The delivery plan of a home turn that answered a principal input, else None (the turn keeps
-    the delivery it had)."""
+def surface_route(authority: Any, platform: str, surface: str) -> Optional[SurfaceRoute]:
+    """How to reach *surface* (``"<platform>:<chat id>"``, or an app surface ``"<kind>:<name>"``) on
+    *authority*'s home session, else None (a platform this gateway does not serve). A messaging surface
+    is addressed as the principal's DM with that chat; an app surface is the attached apps. The route
+    any home-session response takes to a target the policy (or the agent) picked; send it with
+    :func:`send_to_surface`."""
+    from gateway.config import Platform
+    from gateway.platforms.event import MessageEvent
+    from gateway.session import SessionSource
+    from gateway.session_client import CLIENT_KINDS
+    if platform in CLIENT_KINDS or platform == 'app':
+        return SurfaceRoute(platform, None, None, app=True)
+    prefix, _, chat_id = surface.partition(':')
+    try:
+        known = Platform(platform)
+    except ValueError:
+        return None
+    if prefix != platform or not chat_id:
+        return None
+    namespace = namespace_of(authority)
+    settings = settings_for(home_key(namespace)) if namespace else None
+    principal = settings.principals.get(platform) if settings is not None else None
+    source = SessionSource(platform=known, chat_id=chat_id, chat_type='dm', user_id=principal)
+    adapter = authority.runner._adapter_for_source(source)
+    return None if adapter is None else SurfaceRoute(platform, adapter, MessageEvent(text='', source=source))
+
+
+def _known_routes(authority: Any, plan_routes: dict[str, SurfaceRoute], agent_target: Any) -> None:
+    """Add a route for every surface the activity store knows and for the agent's chosen target."""
+    from gateway.session_home_activity import read_activity
+    from gateway.session_persistence import authority_persistence
+    known = {surface: activity.platform
+             for surface, activity in read_activity(authority_persistence(authority).state_meta).items()}
+    if isinstance(agent_target, dict) and agent_target.get('kind') == 'surface':
+        known.setdefault(str(agent_target.get('surface')), str(agent_target.get('platform')))
+    for surface, platform in known.items():
+        if surface not in plan_routes and (route := surface_route(authority, platform, surface)) is not None:
+            plan_routes[surface] = route
+
+
+def _is_silence(response: Any) -> bool:
+    from gateway.response_filters import is_intentional_silence_response
+    text = response if isinstance(response, str) else getattr(response, 'text', response)
+    return not text or is_intentional_silence_response(text)
+
+
+def plan_reply(authority: Any, live: Any, ref: Any, event: Any, home: Any, response: Any = None) -> Optional[HomeReply]:
+    """The delivery plan of a home turn (a principal's input, a trigger, a background result), else
+    None (the turn keeps the delivery it had)."""
     turn = home_turn.get()
     settings = settings_for(getattr(live, 'route', None))
-    inputs = _turn_inputs(event)
-    if turn is None or settings is None or not inputs:
+    records = _turn_records(event)
+    if turn is None or settings is None or not records:
         return None
     from gateway.session_home_app import app_surface_of
-    routes: dict[str, _Route] = {}
-    records = []
-    for inp in inputs:
+    routes: dict[str, SurfaceRoute] = {}
+    for inp in _turn_inputs(event):
         found = _surface_of(inp)
-        if found is None:
-            continue
-        records.append(surface_source(*found))
-        app = app_surface_of(inp.source) is not None
-        routes[found[1]] = _Route(found[0], None if app else authority.runner._adapter_for_source(inp.source), inp, app)
+        if found is not None:
+            app = app_surface_of(inp.source) is not None
+            routes[found[1]] = SurfaceRoute(
+                found[0], None if app else authority.runner._adapter_for_source(inp.source), inp, app)
     channel = _home_channel_route(authority, settings)
     if channel is not None:
         routes.setdefault(channel[1], channel[2])
     chosen = stamped_target(turn.agent) if turn.agent is not None else None
     agent_target = chosen if chosen is not None and chosen.get('chosen_by') == 'agent' else None
+    _known_routes(authority, routes, agent_target)
     return HomeReply(ref=ref, route_key=live.route, home=home, inputs=tuple(records), routes=routes,
-                     home_channel=None if channel is None else (channel[0], channel[1]), agent_target=agent_target)
+                     home_channel=None if channel is None else (channel[0], channel[1]), agent_target=agent_target,
+                     silent=_is_silence(response), active_window_s=settings.active_window_minutes * 60)
 
 
 def _surfaces(authority: Any, plan: HomeReply, down: set[str]) -> dict[str, Surface]:
@@ -253,13 +315,16 @@ def _surfaces(authority: Any, plan: HomeReply, down: set[str]) -> dict[str, Surf
     return found
 
 
-async def _send(authority: Any, plan: HomeReply, route: _Route, response: Any) -> bool:
+async def send_to_surface(authority: Any, route_key: str, route: SurfaceRoute, response: Any,
+                          home: Any = None) -> bool:
+    """Send a home-session *response* along *route* (:func:`surface_route`); True once accepted.
+    *home* is the turn's execution home (``_execution_scope``), None outside a turn."""
     if route.app:
         return True  # the attached apps read the turn on the session's event stream
     from gateway.session_ingress import _adapter_turn, _execution_scope, deliver_response
     try:
-        with await _execution_scope(authority, plan.home), _adapter_turn(route.adapter, route.event):
-            return await deliver_response(route.adapter, route.event, plan.route_key, response)
+        with await _execution_scope(authority, home), _adapter_turn(route.adapter, route.event):
+            return await deliver_response(route.adapter, route.event, route_key, response)
     except Exception:  # health: allow BLE001 -- a refused send falls back to the next target
         logger.warning('Home-session reply to %s failed', route.platform, exc_info=True)
         return False
@@ -300,13 +365,16 @@ async def _deliver(authority: Any, plan: HomeReply, response: Any) -> dict[str, 
     text = response if isinstance(response, str) else getattr(response, 'text', response)
     while True:
         facts = TargetInputs(inputs=plan.inputs, surfaces=_surfaces(authority, plan, down),
-                             home_channel=plan.home_channel, agent_target=agent_target, now=time.time())
+                             home_channel=plan.home_channel, agent_target=agent_target, now=time.time(),
+                             silent=plan.silent, active_window_s=plan.active_window_s)
         target = response_target(facts)
         surface = target.get('surface')
-        if target['kind'] == 'silent' or not text:
+        if target['kind'] == 'silent':
             return target
         route = plan.routes.get(surface)
-        if route is not None and await _send(authority, plan, route, response):
+        if not text or surface in down or route is None:
+            return silent_target()  # nothing to send, or nothing left that takes it: nothing was sent
+        if await send_to_surface(authority, plan.route_key, route, response, plan.home):
             return target
         down.add(str(surface))
         agent_target = None

@@ -48,6 +48,15 @@ class HomeSettings:
     # the platform whose ``platforms.<p>.home_channel`` a response falls back to ("" = the first
     # principal platform that has one)
     home_channel: str = ''
+    # a surface the principal sent an input from within this long counts as active (trigger output)
+    active_window_minutes: float = 30.0
+    # names or ids of the scheduled jobs whose runs are triggers into the home session
+    cron_jobs: frozenset[str] = frozenset()
+
+    def runs_cron_job(self, job: Mapping[str, Any]) -> bool:
+        """Whether scheduled *job* is opted in (named here by its id or its name)."""
+        names = {str(job.get(key) or '').strip() for key in ('id', 'name')} - {''}
+        return bool(names & self.cron_jobs)
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any] | None) -> HomeSettings:
@@ -56,8 +65,12 @@ class HomeSettings:
         principals = {str(platform).strip().lower(): str(uid).strip()
                       for platform, uid in section.principals.items()
                       if uid is not None and str(uid).strip()}
+        window = section.active_window_minutes
+        jobs = section.cron_jobs if isinstance(section.cron_jobs, (list, tuple)) else ()
         return cls(enabled=section.enabled, principals=MappingProxyType(principals),
-                   home_channel=str(section.home_channel or '').strip().lower())
+                   home_channel=str(section.home_channel or '').strip().lower(),
+                   active_window_minutes=float(window) if isinstance(window, (int, float)) and window >= 0 else 30.0,
+                   cron_jobs=frozenset(str(name).strip() for name in jobs if str(name).strip()))
 
 
 # key namespace (``agent:<ns>``) -> that profile's settings. Keyed by namespace, never by the
