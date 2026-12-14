@@ -103,6 +103,19 @@ class DiscordDriver:
         att = self.standin.attachment(filename, data, mime)
         return self._wrap(self.standin.inbound_message(channel["id"], self.user_id, caption, attachments=[att]))
 
+    def voice(self, data: bytes) -> Inbound:
+        """A native Discord voice message: an OGG attachment with a duration and waveform."""
+        channel = self.standin.dm_channel(self.user_id)
+        att = self.standin.attachment("voice-message.ogg", data, "audio/ogg")
+        att.update(duration_secs=2.0, waveform="AAAA")
+        msg = self.standin.inbound_message(channel["id"], self.user_id, "", attachments=[att], dispatch=False)
+        msg["flags"] = 8192  # IS_VOICE_MESSAGE
+        self.standin.dispatch("MESSAGE_CREATE", msg)
+        return self._wrap(msg)
+
+    def photo(self, data: bytes, caption: str = "") -> Inbound:
+        return self.document("photo.png", data, "image/png", caption)
+
     def buttons(self, chat_id: str) -> list[dict[str, Any]]:
         return self.standin.buttons(self._chat(chat_id))
 

@@ -12,7 +12,9 @@ An input's source (``input_source``) is ``{kind, platform, surface, trigger}``:
 
 * ``kind`` ``"surface"``: ``surface`` is the surface id (``"<platform>:<chat id>"``), ``trigger`` None;
 * ``kind`` ``"trigger"``: ``trigger`` names the trigger (``"cron:<job>"``, ``"webhook:<route>"``),
-  ``surface`` None.
+  ``surface`` None;
+* ``voice_note`` ``True`` (present only then): the principal spoke the input as a voice note, and its
+  text is the shared transcription's.
 
 A response's target (``response_target``) is ``{kind, platform, surface, chosen_by}``:
 
@@ -31,6 +33,7 @@ from typing import Any, Mapping, MutableMapping, Optional
 
 INPUT_SOURCE = "input_source"
 RESPONSE_TARGET = "response_target"
+VOICE_NOTE = "voice_note"
 LABEL_FIELDS = (INPUT_SOURCE, RESPONSE_TARGET)
 
 SOURCE_KINDS = frozenset({"surface", "trigger"})
@@ -44,9 +47,11 @@ def _name(value: Any) -> Optional[str]:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def surface_source(platform: str, surface: str) -> dict[str, Any]:
-    """The source of an input the principal sent from *surface* on *platform*."""
-    return {"kind": "surface", "platform": platform, "surface": surface, "trigger": None}
+def surface_source(platform: str, surface: str, *, voice_note: bool = False) -> dict[str, Any]:
+    """The source of an input the principal sent from *surface* on *platform* (*voice_note*: spoken
+    as a voice note; the key is recorded only when true, so a typed input's record is unchanged)."""
+    source = {"kind": "surface", "platform": platform, "surface": surface, "trigger": None}
+    return {**source, VOICE_NOTE: True} if voice_note else source
 
 
 def trigger_source(platform: str, trigger: str) -> dict[str, Any]:
@@ -85,10 +90,11 @@ def response_target_of(message: Any) -> Optional[Mapping[str, Any]]:
 
 
 def source_label(source: Mapping[str, Any]) -> Optional[str]:
-    """``[from <surface>]`` / ``[from trigger <name>]``; None for a record that is not well formed."""
+    """``[from <surface>]`` (``[voice note from <surface>]`` when spoken) / ``[from trigger <name>]``;
+    None for a record that is not well formed."""
     kind = source.get("kind")
     if kind == "surface" and (surface := _name(source.get("surface"))):
-        return f"[from {surface}]"
+        return f"[voice note from {surface}]" if source.get(VOICE_NOTE) is True else f"[from {surface}]"
     if kind == "trigger" and (trigger := _name(source.get("trigger"))):
         return f"[from trigger {trigger}]"
     return None
