@@ -143,11 +143,13 @@ def _surfaces(authority: Any, plan: HomeReply, down: set[str]) -> dict[str, Surf
 
 
 async def send_to_surface(authority: Any, route_key: str, route: SurfaceRoute, response: Any,
-                          home: Any = None) -> bool:
+                          home: Any = None, *, session_id: str) -> bool:
     """Send a home-session *response* along *route*; True once accepted. *home* is the turn's
-    execution home (``_execution_scope``), None outside a turn."""
+    execution home (``_execution_scope``), None outside a turn. An app takes it only while one of its
+    viewers is attached to *session_id* (it reads the turn on the session's event stream): there is no
+    push to a closed app."""
     if route.app:
-        return True  # the attached apps read the turn on the session's event stream
+        return route.surface.id in viewer_surfaces(authority, session_id)
     try:
         return await send_reply(authority, route.adapter, route.event, route_key, response, home)
     except Exception:  # health: allow BLE001 -- a refused send falls back to the next target
@@ -199,7 +201,8 @@ async def _deliver(authority: Any, plan: HomeReply, response: Any) -> dict[str, 
         route = plan.routes.get(surface)
         if surface in down or route is None:
             return undelivered_target(target['platform'], surface)  # nothing left takes it
-        if await send_to_surface(authority, plan.route_key, route, response, plan.home):
+        if await send_to_surface(authority, plan.route_key, route, response, plan.home,
+                                 session_id=plan.ref.session_id):
             return target
         down.add(str(surface))
         agent_target = None
