@@ -156,6 +156,22 @@ def test_a_job_scheduled_from_an_app_turn_reports_to_the_apps_not_the_first_dm(h
     assert origin is not None and (origin["platform"], origin["chat_id"]) == ("local", sid), origin
 
 
+def test_a_reply_nothing_can_take_is_recorded_as_not_delivered_never_as_silent(home: HomeRig) -> None:
+    aid = "A-rt-lost"
+    home.director.script("rt-lost", C.answer(aid, "ack"))
+    home.dc.fail_send(times=20, match=lambda text: C.foot(aid) in C.norm(text))
+    home.tg.fail_send(times=20, match=lambda text: C.foot(aid) in C.norm(text))
+    home.dc.dm("anyone? [in:rt-lost]")
+    wait_until(lambda: "rt-lost" in home.director.requests, "the turn reached the model",
+               timeout=C.TURN_TIMEOUT, on_timeout=home.ctx)
+    home.gw.wait_idle()
+
+    assert _target_of(home, aid) == {"kind": "undelivered", "platform": "telegram", "surface": HOME_SURFACE,
+                                     "chosen_by": "policy"}
+    home.turn(home.dc, "rt-lost-next", "did you answer?")
+    assert _assistant_text(home, "rt-lost-next", aid).startswith(f"[not delivered to {HOME_SURFACE}]\n")
+
+
 def _assistant_text(rig: HomeRig, token: str, aid: str) -> str:
     """The text of reply *aid* as the first model request of ``token``'s turn carried it."""
     found = [Director._text(m) for m in rig.director.requests[token][0]["messages"]

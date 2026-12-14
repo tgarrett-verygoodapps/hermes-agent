@@ -12,7 +12,8 @@ from dataclasses import replace
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agent.message_labels import silent_target, surface_source, surface_target, target_label, trigger_source
+from agent.message_labels import (
+    silent_target, surface_source, surface_target, target_label, trigger_source, undelivered_target)
 from gateway.session_home.policy import SurfaceState, TargetInputs, response_target
 from gateway.session_home.surface import Surface
 
@@ -42,7 +43,7 @@ def test_a_reply_falls_back_to_the_home_channel_when_its_surface_cannot_receive(
 
 def test_a_reply_nothing_can_receive_still_names_a_target_and_is_never_silent() -> None:
     # Only a trigger turn may be silent: a reply the principal asked for still names where it is owed
-    # (the home channel, else the asking surface); the delivery records "nothing sent" if that refuses.
+    # (the home channel, else the asking surface); the delivery records "not delivered" if that refuses.
     assert response_target(_inputs(surface_source("desktop", APP), down=(APP, HOME))) == \
         surface_target("telegram", HOME)
     assert response_target(_inputs(surface_source("desktop", APP), down=(APP,), home=None)) == \
@@ -73,8 +74,11 @@ def test_a_spoken_input_replies_to_the_surface_it_was_spoken_on() -> None:
 def test_a_target_the_agent_chose_wins_over_the_surface_rules() -> None:
     chosen = surface_target("discord", DC, chosen_by="agent")
     assert response_target(_inputs(surface_source("telegram", TG), agent=chosen)) == chosen
-    assert response_target(_inputs(surface_source("telegram", TG), agent=silent_target("agent"))) == \
-        silent_target("agent")
+
+
+def test_the_agent_can_never_choose_silence_for_a_principal_input() -> None:
+    silent = {"kind": "silent", "platform": None, "surface": None, "chosen_by": "agent"}
+    assert response_target(_inputs(surface_source("telegram", TG), agent=silent)) == surface_target("telegram", TG)
 
 
 def test_a_target_the_agent_chose_that_cannot_receive_falls_back_to_the_surface_rules() -> None:
@@ -138,7 +142,15 @@ def test_an_active_surface_that_cannot_receive_now_gives_way_to_the_next_active_
 
 def test_a_trigger_output_goes_to_the_home_channel_when_no_surface_is_active() -> None:
     assert response_target(_trigger({HOME: _seen("telegram", 600)})) == surface_target("telegram", HOME)
-    assert response_target(_trigger({})) == silent_target()  # no home channel to receive it either
+    assert response_target(_trigger({})) == undelivered_target("telegram", HOME)  # nor can the home channel
+    assert response_target(_trigger({}, home=None)) == undelivered_target()
+
+
+def test_a_trigger_output_nothing_can_receive_is_not_delivered_rather_than_silent() -> None:
+    """Silence is the trigger turn's own choice (nothing to say); output with nowhere to go is owed to the
+    home channel and recorded as not delivered."""
+    facts = _trigger({DC: _seen("discord", 1, reachable=False), HOME: _seen("telegram", 600, reachable=False)})
+    assert response_target(facts) == undelivered_target("telegram", HOME)
 
 
 def test_a_trigger_turn_with_nothing_to_say_is_silent() -> None:
@@ -177,8 +189,7 @@ def _facts(draw: st.DrawFn, agent: st.SearchStrategy) -> TargetInputs:
                         active_window_s=draw(st.floats(0, 4 * WINDOW)))
 
 
-_AGENT_TARGETS = _SURFACE_IDS.map(lambda s: surface_target(s.split(":", 1)[0], s, chosen_by="agent")) | \
-    st.just(silent_target("agent"))
+_AGENT_TARGETS = _SURFACE_IDS.map(lambda s: surface_target(s.split(":", 1)[0], s, chosen_by="agent"))
 
 
 @given(_facts(st.none() | _AGENT_TARGETS))
@@ -203,16 +214,17 @@ def _anything_reachable(facts: TargetInputs) -> bool:
     return any(facts.surfaces.get(s) is not None and facts.surfaces[s].reachable for s in candidates)
 
 
-@given(_facts(st.none()))
-def test_only_a_trigger_turn_is_ever_silent(facts: TargetInputs) -> None:
+@given(_facts(st.none() | _AGENT_TARGETS))
+def test_only_a_trigger_turn_with_nothing_to_say_is_ever_silent(facts: TargetInputs) -> None:
     if response_target(facts)["kind"] == "silent":
         assert not _principal_turn(facts), "the policy sent nothing for a turn the principal asked for"
+        assert facts.silent, "a trigger turn with something to say was recorded as silent"
 
 
 @given(_facts(st.none()))
 def test_a_trigger_output_only_ever_goes_to_an_active_surface_or_the_home_channel(facts: TargetInputs) -> None:
     target = response_target(facts)
-    if _principal_turn(facts) or target["kind"] == "silent":
+    if _principal_turn(facts) or target["kind"] != "surface":
         return
     known = facts.surfaces[target["surface"]]
     active = (known.unprompted and known.last_input_at is not None
@@ -221,8 +233,8 @@ def test_a_trigger_output_only_ever_goes_to_an_active_surface_or_the_home_channe
 
 
 def _can_receive(facts: TargetInputs, target: dict) -> bool:
-    known = facts.surfaces.get(target["surface"]) if target["kind"] == "surface" else None
-    return target["kind"] == "silent" or (known is not None and known.reachable)
+    known = facts.surfaces.get(target["surface"])
+    return known is not None and known.reachable
 
 
 @given(_facts(_AGENT_TARGETS))

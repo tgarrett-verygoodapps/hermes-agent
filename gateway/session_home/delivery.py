@@ -12,8 +12,9 @@ every turn on the session's event stream.
 
 A turn that answers no principal input (a trigger's turn, a background result) is planned too: the
 policy's unprompted rules send it to the most recently active surface, else the home channel, and a
-turn that ended on nothing (the silence marker) is recorded as silent with nothing sent. Nothing is
-copied into any per-surface session.
+turn that ended on nothing (the silence marker) is recorded as silent with nothing sent. A response
+nothing could take is recorded as not delivered, naming where it was owed. Nothing is copied into any
+per-surface session.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
-from agent.message_labels import RESPONSE_TARGET, silent_target, stamped_message_uid, stamped_target
+from agent.message_labels import RESPONSE_TARGET, silent_target, stamped_message_uid, stamped_target, undelivered_target
 from gateway.response_filters import is_intentional_silence_response
 from gateway.session_home.activity import authority_activity, record_activity, viewer_surfaces
 from gateway.session_home.folded import turn_inputs, turn_records
@@ -191,11 +192,13 @@ async def _deliver(authority: Any, plan: HomeReply, response: Any) -> dict[str, 
                              silent=plan.silent, active_window_s=plan.active_window_s)
         target = response_target(facts)
         surface = target.get('surface')
-        if target['kind'] == 'silent':
-            return target
+        if target['kind'] != 'surface':
+            return target  # silent (a trigger with nothing to say) or not delivered (nowhere to go)
+        if not text:
+            return silent_target()
         route = plan.routes.get(surface)
-        if not text or surface in down or route is None:
-            return silent_target()  # nothing to send, or nothing left that takes it: nothing was sent
+        if surface in down or route is None:
+            return undelivered_target(target['platform'], surface)  # nothing left takes it
         if await send_to_surface(authority, plan.route_key, route, response, plan.home):
             return target
         down.add(str(surface))

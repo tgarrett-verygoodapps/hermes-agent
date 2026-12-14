@@ -2,7 +2,7 @@
 
 A pure function (:func:`response_target`) of everything the decision depends on
 (:class:`TargetInputs`), returning exactly one target record (``agent.message_labels``'s
-``surface_target`` / ``silent_target`` shape). It reads no clock, store or adapter: the gateway gathers
+``surface_target`` / ``silent_target`` / ``undelivered_target`` shape). It reads no clock, store or adapter: the gateway gathers
 the facts (``gateway.session_home.delivery``) and asks again when a send fails.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping, Optional, Sequence
 
-from agent.message_labels import silent_target, surface_target
+from agent.message_labels import silent_target, surface_target, undelivered_target
 from gateway.session_home.surface import Surface
 
 
@@ -87,26 +87,30 @@ def _active_surfaces(facts: TargetInputs) -> list[tuple[float, str, SurfaceState
 
 
 def _unprompted_target(facts: TargetInputs) -> dict[str, Any]:
-    """A response no principal input asked for (a trigger's turn, a background result): nothing when the
-    turn had nothing to say; else the most recently active surface; else the home channel; else nothing."""
+    """A response no principal input asked for (a trigger's turn, a background result): silent when the
+    turn had nothing to say; else the most recently active surface; else the home channel; else not
+    delivered (owed to the home channel when there is one). Only nothing to say is silence."""
     if facts.silent:
         return silent_target()
     active = _active_surfaces(facts)
     if active:
         _last, surface, known = active[0]
         return surface_target(known.platform, surface)
-    return _home_channel(facts) or silent_target()
+    reachable_home = _home_channel(facts)
+    if reachable_home is not None:
+        return reachable_home
+    home = facts.home_channel
+    return undelivered_target(home.platform, home.id) if home is not None else undelivered_target()
 
 
 def _agent_choice(facts: TargetInputs) -> Optional[dict[str, Any]]:
-    """The agent's explicit target as a record it chose, or None when it chose none, a malformed one, or a
-    surface that can't take the reply now (one the gateway doesn't know included): the surface rules
-    then answer as if it had chosen nothing."""
+    """The agent's explicit target as a record it chose, or None when it chose none, a malformed one (a
+    choice of silence included: the agent can only pick a surface), or a surface that can't take the
+    reply now (one the gateway doesn't know included): the surface rules then answer as if it had
+    chosen nothing."""
     target = facts.agent_target
     if not isinstance(target, Mapping):
         return None
-    if target.get('kind') == 'silent':
-        return silent_target('agent')
     platform, surface = target.get('platform'), target.get('surface')
     if (target.get('kind') == 'surface' and isinstance(platform, str) and platform and isinstance(surface, str)
             and surface and _reachable(facts, surface)):
@@ -118,7 +122,7 @@ def response_target(facts: TargetInputs) -> dict[str, Any]:
     """The one target a response goes to: the agent's own choice when it made one that can receive; else
     the surface of the latest input the principal sent (the home channel when that can't receive); else
     the unprompted rules (silent when the turn said nothing, the most recently active surface, the home
-    channel). Only a turn without a principal input is ever silent by the policy's choice."""
+    channel, else not delivered). Only a trigger's turn that had nothing to say is ever silent."""
     chosen = _agent_choice(facts)
     if chosen is not None:
         return chosen

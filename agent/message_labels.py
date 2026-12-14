@@ -21,7 +21,10 @@ An input's source (``input_source``) is ``{kind, platform, surface, trigger}``:
 A response's target (``response_target``) is ``{kind, platform, surface, chosen_by}``:
 
 * ``kind`` ``"surface"``: the response was sent to ``surface``;
-* ``kind`` ``"silent"``: nothing was sent (``platform`` / ``surface`` None);
+* ``kind`` ``"silent"``: a trigger's turn had nothing to say, so nothing was sent (``platform`` /
+  ``surface`` None); only the policy records it;
+* ``kind`` ``"undelivered"``: the response was owed to ``surface`` (None when there was nowhere to
+  owe it) but nothing could take it, so it was not delivered;
 * ``chosen_by`` is ``"policy"`` (the default target) or ``"agent"`` (the agent picked it).
 
 The gateway stamps the source on the turn's user message (``persist_user_display_metadata``) and
@@ -44,7 +47,7 @@ VOICE_NOTE = "voice_note"
 LABEL_FIELDS = (INPUT_SOURCE, RESPONSE_TARGET)
 
 SOURCE_KINDS = frozenset({"surface", "trigger"})
-TARGET_KINDS = frozenset({"surface", "silent"})
+TARGET_KINDS = frozenset({"surface", "silent", "undelivered"})
 CHOOSERS = frozenset({"policy", "agent"})
 
 EARLIER = "earlier"
@@ -79,11 +82,14 @@ def surface_target(platform: str, surface: str, chosen_by: str = "policy") -> di
     return {"kind": "surface", "platform": platform, "surface": surface, "chosen_by": chosen_by}
 
 
-def silent_target(chosen_by: str = "policy") -> dict[str, Any]:
-    """The target of a response that was sent nowhere."""
-    if chosen_by not in CHOOSERS:
-        raise ValueError(f"chosen_by must be one of {sorted(CHOOSERS)}, got {chosen_by!r}")
-    return {"kind": "silent", "platform": None, "surface": None, "chosen_by": chosen_by}
+def silent_target() -> dict[str, Any]:
+    """The target of a trigger turn's response that had nothing to say: sent nowhere, by design."""
+    return {"kind": "silent", "platform": None, "surface": None, "chosen_by": "policy"}
+
+
+def undelivered_target(platform: Optional[str] = None, surface: Optional[str] = None) -> dict[str, Any]:
+    """The target of a response owed to *surface* (None: nowhere to owe it) that nothing could take."""
+    return {"kind": "undelivered", "platform": platform, "surface": surface, "chosen_by": "policy"}
 
 
 def _record(message: Any, key: str) -> Optional[Mapping[str, Any]]:
@@ -117,8 +123,9 @@ def source_label(source: Mapping[str, Any]) -> Optional[str]:
 
 
 def target_label(target: Mapping[str, Any]) -> Optional[str]:
-    """``[sent to <surface>]`` / ``[nothing sent]``, with ``, chosen by the agent`` when it chose;
-    None for a record that is not well formed."""
+    """``[sent to <surface>]`` / ``[nothing sent]`` / ``[not delivered to <surface>]`` (``[not
+    delivered]`` when it was owed nowhere), with ``, chosen by the agent`` when it chose; None for a
+    record that is not well formed."""
     chosen_by, kind = target.get("chosen_by"), target.get("kind")
     if chosen_by not in CHOOSERS:
         return None
@@ -127,6 +134,9 @@ def target_label(target: Mapping[str, Any]) -> Optional[str]:
         return f"[sent to {surface}{suffix}]"
     if kind == "silent":
         return f"[nothing sent{suffix}]"
+    if kind == "undelivered":
+        surface = _name(target.get("surface"))
+        return f"[not delivered to {surface}]" if surface else "[not delivered]"
     return None
 
 
@@ -266,7 +276,8 @@ def stamp_staged_sources(agent: Any, row: dict[str, Any]) -> dict[str, Any]:
 
 # A leading label a model copied from its own history (``[sent to telegram:1]``) is never sent.
 _ECHOED_LABEL = re.compile(
-    r"\A(?:[ \t]*\[(?:sent to [^\]\n]+|nothing sent[^\]\n]*|(?:voice note )?from [^\]\n]+)\](?!\()[ \t]*(?:\r?\n)?)+")
+    r"\A(?:[ \t]*\[(?:sent to [^\]\n]+|nothing sent[^\]\n]*|not delivered[^\]\n]*|(?:voice note )?from [^\]\n]+)\]"
+    r"(?!\()[ \t]*(?:\r?\n)?)+")
 
 
 def strip_echoed_labels(text: Any) -> Any:

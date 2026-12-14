@@ -34,7 +34,7 @@ pytestmark = [
 PRINCIPALS = {"telegram": TelegramDriver.user_id, "discord": DiscordDriver.user_id}
 TG_SURFACE = f"telegram:{TelegramDriver.user_id}"
 HOME_SURFACE = f"telegram:{TelegramDriver.home_channel}"
-TRIGGERS = ("email-check", "busy-check", "quiet-check", "active-check", "deep-check", "plain-check")
+TRIGGERS = ("email-check", "busy-check", "quiet-check", "active-check", "deep-check", "plain-check", "lost-check")
 NOT_OPTED_IN = "isolated-check"
 
 
@@ -229,5 +229,18 @@ def test_a_first_trigger_starts_the_home_session_and_with_no_active_surface_repo
         rig.gw.wait_idle()
         assert not _visible(rig.dc, discord.chat_id, aid)
         assert "first report" in rig.seen_by_model("tr-second")
+
+        # Output the home channel can't take either: not delivered, never silent (silence is only for a
+        # turn with nothing to say).
+        _create_job(rig, "lost-check", "tr-lost")
+        aid = "A-tr-lost"
+        rig.director.script("tr-lost", C.answer(aid, "third report"))
+        rig.tg.fail_send(times=20, match=lambda text: C.foot(aid) in C.norm(text))
+        _fire(rig, "lost-check")
+        wait_until(lambda: "tr-lost" in rig.director.requests, "the trigger reached the model",
+                   timeout=C.TURN_TIMEOUT, on_timeout=rig.ctx)
+        rig.gw.wait_idle()
+        assert _target_of(rig, aid) == {"kind": "undelivered", "platform": "telegram", "surface": HOME_SURFACE,
+                                        "chosen_by": "policy"}
     finally:
         stop_home_rig(rig)
