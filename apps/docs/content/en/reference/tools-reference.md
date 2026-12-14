@@ -176,6 +176,15 @@ Enabled for sessions whose source is the desktop app, whichever backend it's con
 | `process_manage` | Manage background processes started with terminal(background=true). Actions: 'list' (show all), 'poll' (check status + new output), 'log' (full output with pagination), 'wait' (block until done or timeout), 'kill' (terminate), 'write' (sen… | — |
 | `terminal` | Execute shell commands on a Linux environment. Filesystem persists between calls. Set `background=true` for long-running servers. Set `notify_on_complete=true` (with `background=true`) to get an automatic notification when the process finishes — no polling needed. Add `heartbeat=N` (seconds, min 60) to also receive a periodic notification carrying the output produced since the previous one — for long bounded jobs such as a merge train or a full test suite, so a failure is seen within N seconds instead of at exit; a tick with no new output is skipped, and the wake is hidden from the transcript on Desktop/TUI (only the agent's reply shows). Do NOT use cat/head/tail — use read_file. Do NOT use grep/rg/find — use search_files. | — |
 
+## `home_session` toolset
+
+Folded in only for [home-session](../user-guide/sessions.mdx) turns of a profile with
+`home_session.enabled`. Absent from every other session.
+
+| Tool | Description | Requires environment |
+|------|-------------|----------------------|
+| `set_response_target` | Choose where the reply to the current message is sent, when the user asks for it somewhere other than the surface their message came from. Names a surface the home session already uses (`<platform>:<chat id>`, as the conversation's labels show it); an unknown one is refused with the list of known ones. Applies to the current turn's final reply only. | — |
+
 ## `desktop_ui` toolset
 
 Enabled for sessions whose source is the Hermes desktop app, on any backend it

@@ -86,6 +86,9 @@ _CODING_TOOLS = _core_without("image_generate", "text_to_speech", "cronjob_manag
 # Toolsets a CLIENT adds to its own sessions (tui_gateway/server.py::_gui_surface_toolsets), never
 # config: another surface lacking them made no configuration choice.
 CLIENT_SURFACE_TOOLSETS = frozenset({"project", "desktop_ui", "catalog"})
+# Toolsets the gateway folds in for one kind of session only (``home_session``: home-session turns,
+# gateway/session_home_target.py); never in a platform bundle, and direct (not deferred) once folded in.
+SESSION_GATED_TOOLSETS = frozenset({"home_session"})
 
 # Core toolset definitions: individual tools or references to other toolsets.
 TOOLSETS = {
@@ -168,6 +171,8 @@ TOOLSETS = {
         ["manage_catalog"],
         platforms=frozenset({"desktop"}),
     ),
+    "home_session": _ts("Home session: choose which surface the current reply is sent to (home-session turns only)",
+                        ["set_response_target"]),
     "clarify": _ts("Ask the user clarifying questions (multiple-choice or open-ended)", ["clarify"]),
     "code_execution": _ts("Run Python scripts that call tools programmatically (reduces LLM round trips)", ["execute_code"]),
     "delegation": _ts("Spawn subagents with isolated context for complex subtasks", ["delegate_task"]),

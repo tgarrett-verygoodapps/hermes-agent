@@ -390,6 +390,10 @@ _RAW_INLINE_TOOL_EXECUTORS: dict[str, InlineToolExecutor] = {
     "manage_catalog": _manage_catalog,
     "setup_mcp": _setup_mcp_shim,
     "delegate_task": lambda agent, args, ctx: agent._dispatch_delegate_task(args),
+    "set_response_target": _tool(
+        "tools.response_target_tool", "set_response_target_tool", ("target", "target", ""),
+        agent=lambda agent, ctx: agent,
+    ),
 }
 
 

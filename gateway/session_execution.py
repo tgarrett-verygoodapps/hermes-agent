@@ -234,6 +234,8 @@ class GatewaySessionAgentMixin:
         ctx = self._ctx
         runner = self._runner
         skip_context_files = self._skip_context_files(platform_key)
+        from gateway.session_home_target import home_turn_toolsets
+        ctx.enabled_toolsets = home_turn_toolsets(ctx.session_key, ctx.enabled_toolsets)  # + home_session
         # The session's user computer (gateway/user_device_bridge.py): its tools and prompt block are
         # built into the agent, so turning it on/off or another device attaching rebuilds it.
         device = turn_device(self)

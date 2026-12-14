@@ -15,7 +15,8 @@ A turn that answers no principal input (a trigger's turn, a background result) i
 policy's unprompted rules send it to the most recently active surface, else the home channel, and a
 turn that ended on nothing (the silence marker) is recorded as silent with nothing sent. Any known
 surface can be a target (:func:`surface_route`: the turn's inputs, every surface in the activity
-store, the home channel, the agent's own choice). Nothing is copied into any per-surface session.
+store, the home channel); the agent can choose among those same surfaces (``gateway.session_home_target``).
+Nothing is copied into any per-surface session.
 
 The same module records the principal's activity per surface (``gateway.session_home_activity``) and
 names, for a turn's session variables, the surface "here" means (:func:`env_source`).
@@ -59,11 +60,14 @@ def close_turn(token: Any) -> None:
         home_turn.reset(token)
 
 
-def bind_agent(agent: Any) -> None:
-    """The agent running the bound home turn (its choice of target is read after the turn)."""
+def bind_agent(agent: Any, session_key: str, current: Optional[tuple[str, str]] = None) -> None:
+    """The agent running the bound home turn (its choice of target is read after the turn), answering an
+    input from *current* (``(platform, surface)``): it may name any surface the home session uses."""
     turn = home_turn.get()
     if turn is not None:
         turn.agent = agent
+        from gateway.session_home_target import arm_turn_surfaces
+        arm_turn_surfaces(agent, turn.authority, session_key, current)
 
 
 # ── inputs ─────────────────────────────────────────────────────────────────────
@@ -251,14 +255,14 @@ def surface_route(authority: Any, platform: str, surface: str) -> Optional[Surfa
     return None if adapter is None else SurfaceRoute(platform, adapter, MessageEvent(text='', source=source))
 
 
-def _known_routes(authority: Any, plan_routes: dict[str, SurfaceRoute], agent_target: Any) -> None:
-    """Add a route for every surface the activity store knows and for the agent's chosen target."""
+def _known_routes(authority: Any, plan_routes: dict[str, SurfaceRoute]) -> None:
+    """Add a route for every surface the activity store knows. An agent's chosen target gets no route of
+    its own: it was one of these (``gateway.session_home_target``), and one that is not has no route,
+    so the policy treats it as unable to receive and answers without it."""
     from gateway.session_home_activity import read_activity
     from gateway.session_persistence import authority_persistence
     known = {surface: activity.platform
              for surface, activity in read_activity(authority_persistence(authority).state_meta).items()}
-    if isinstance(agent_target, dict) and agent_target.get('kind') == 'surface':
-        known.setdefault(str(agent_target.get('surface')), str(agent_target.get('platform')))
     for surface, platform in known.items():
         if surface not in plan_routes and (route := surface_route(authority, platform, surface)) is not None:
             plan_routes[surface] = route
@@ -291,7 +295,7 @@ def plan_reply(authority: Any, live: Any, ref: Any, event: Any, home: Any, respo
         routes.setdefault(channel[1], channel[2])
     chosen = stamped_target(turn.agent) if turn.agent is not None else None
     agent_target = chosen if chosen is not None and chosen.get('chosen_by') == 'agent' else None
-    _known_routes(authority, routes, agent_target)
+    _known_routes(authority, routes)
     return HomeReply(ref=ref, route_key=live.route, home=home, inputs=tuple(records), routes=routes,
                      home_channel=None if channel is None else (channel[0], channel[1]), agent_target=agent_target,
                      silent=_is_silence(response), active_window_s=settings.active_window_minutes * 60)

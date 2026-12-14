@@ -27,7 +27,9 @@ A response's target (``response_target``) is ``{kind, platform, surface, chosen_
 The gateway stamps the source on the turn's user message (``persist_user_display_metadata``) and
 arms the target before the turn (:func:`arm_response_target`); the target is stamped on the turn's
 final assistant message when it is appended (:func:`stamp_response_target`), so anything that
-changes the target during the turn (an agent's own choice, a silent end) only re-arms it.
+changes the target during the turn (an agent's own choice, a silent end) only re-arms it. The agent
+chooses among the surfaces the gateway lets it see this turn (:func:`arm_visible_surfaces`,
+:func:`choose_response_target`).
 """
 from __future__ import annotations
 
@@ -48,6 +50,7 @@ EARLIER = "earlier"
 _PENDING_TARGET = "_response_target_pending"
 _STAMPED_TARGET = "_response_target_stamped"
 _STAGED_SOURCES = "_input_sources_staged"
+_VISIBLE_SURFACES = "_response_surfaces_visible"
 
 
 def _name(value: Any) -> Optional[str]:
@@ -160,6 +163,30 @@ def start_turn_labels(agent: Any, target: Optional[Mapping[str, Any]]) -> None:
     arm_response_target(agent, target)
     setattr(agent, _STAMPED_TARGET, None)
     setattr(agent, _STAGED_SOURCES, [])
+    setattr(agent, _VISIBLE_SURFACES, None)
+
+
+def arm_visible_surfaces(agent: Any, surfaces: Mapping[str, str]) -> None:
+    """The surfaces (surface id -> platform) the agent may name as this turn's target
+    (:func:`choose_response_target`): the ones the conversation has used."""
+    setattr(agent, _VISIBLE_SURFACES, dict(surfaces))
+
+
+def visible_surfaces(agent: Any) -> Optional[dict[str, str]]:
+    """This turn's nameable surfaces, or None when the turn has none to choose from (not labelled)."""
+    surfaces = getattr(agent, _VISIBLE_SURFACES, None)
+    return dict(surfaces) if isinstance(surfaces, dict) else None
+
+
+def choose_response_target(agent: Any, surface: str) -> Optional[dict[str, Any]]:
+    """The agent picked *surface* for this turn's reply: arm it as a target it chose and return it, or
+    None (nothing armed) when *surface* is not one it can see."""
+    platform = (visible_surfaces(agent) or {}).get(surface)
+    if not platform:
+        return None
+    target = surface_target(platform, surface, chosen_by="agent")
+    arm_response_target(agent, target)
+    return target
 
 
 def stamped_target(agent: Any) -> Optional[dict[str, Any]]:

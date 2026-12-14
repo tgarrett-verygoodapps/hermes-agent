@@ -51,5 +51,5 @@ def arm_turn_labels(agent: Any, session_key: Optional[str], source: Any,
     unprompted = isinstance(recorded, Mapping) and recorded.get("kind") == "trigger"
     start_turn_labels(agent, silent_target() if unprompted else surface_target(platform, surface))
     from gateway.session_home_delivery import bind_agent
-    bind_agent(agent)
+    bind_agent(agent, session_key, (platform, surface))
     return {**(display_metadata or {}), INPUT_SOURCE: recorded or surface_source(platform, surface)}
