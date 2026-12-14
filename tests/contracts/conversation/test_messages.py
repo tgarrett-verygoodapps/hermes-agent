@@ -589,6 +589,33 @@ def test_take_unseen_reactions_text_is_the_plain_string_content_only(backend, sc
     assert store_a.messages.take_unseen_reactions(W) == (UnseenReaction(row_id=rid, role="user", emoji="👍", text=""),)
 
 
+# ── set_latest_display_metadata_key ──────────────────────────────────────────
+
+
+def test_set_latest_display_metadata_key_replaces_one_key_on_the_newest_active_row_carrying_it(backend, scope_a):
+    """CONTRACT: the newest ACTIVE row with this role whose display_metadata already holds ``key`` gets ``key`` set to ``value``; its other keys, and every other row, stay; no such row, or an empty key, is False."""
+    store_a = backend.open(scope_a)
+    store_a.sessions.create(NewSession(session_id=W, source="telegram"))
+    repo = backend.open(scope_a).messages
+    a = repo.append(W, new("assistant", "a1", 0, display_metadata={"target": "x", "keep": 1}))
+    b = repo.append(W, new("assistant", "a2", 1, display_metadata={"target": "y", "keep": 2}))
+    c = repo.append(W, new("assistant", "a3", 2))  # newest, but carries no target
+    u = repo.append(W, new("user", "u1", 3, display_metadata={"target": "u"}))
+    assert repo.set_latest_display_metadata_key(W, role="assistant", key="target", value={"to": "z"}) is True
+    rows = {r.id: r for r in repo.read_transcript(W, TranscriptRead(view=TranscriptView.ALL))}
+    assert rows[b].display_metadata == {"target": {"to": "z"}, "keep": 2}
+    assert rows[a].display_metadata == {"target": "x", "keep": 1}
+    assert rows[c].display_metadata is None and rows[u].display_metadata == {"target": "u"}
+    rewind_from(repo, W, b)  # b leaves the active set: a is now the newest active row carrying the key
+    assert repo.set_latest_display_metadata_key(W, role="assistant", key="target", value="w") is True
+    rows = {r.id: r for r in repo.read_transcript(W, TranscriptRead(view=TranscriptView.ALL))}
+    assert rows[a].display_metadata == {"target": "w", "keep": 1}
+    assert rows[b].display_metadata == {"target": {"to": "z"}, "keep": 2}
+    assert repo.set_latest_display_metadata_key(W, role="assistant", key="absent", value=1) is False
+    assert repo.set_latest_display_metadata_key(W, role="assistant", key="", value=1) is False
+    assert repo.set_latest_display_metadata_key(SessionId("nobody"), role="assistant", key="target", value=1) is False
+
+
 # ── set_latest_matching_message_display_kind ─────────────────────────────────
 
 
