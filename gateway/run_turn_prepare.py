@@ -23,6 +23,7 @@ from gateway.session import (
     SessionSource, _session_key_namespace, build_channel_continuity_note,
     build_session_context,
 )
+from gateway.session_home import is_home_key
 from gateway.session_transcript import TranscriptReadError
 from gateway.turn_context import TurnContext
 from gateway.turn_lease import DEFAULT_LEASE_WAIT, TurnLeaseTimeoutError
@@ -910,8 +911,13 @@ class GatewayTurnPrepareMixin:
         _reuse_pins = event.internal or getattr(event, "inherit_channel_pin", False)
         if source.platform != Platform.LOCAL and _reuse_pins and session_key:
             await self._rehydrate_prompt_pins(session_key, session_entry.session_id)
-        context_prompt = "" if source.platform == Platform.LOCAL else \
-            self._pinned_session_context_prompt(context, _redact_pii, session_key, internal=_reuse_pins)
+        from gateway.session_home_prompt import home_context_prompt, home_surface_note
+        if is_home_key(session_key):
+            # The same bytes on every surface (gateway/session_home_prompt.py): no pin to keep.
+            context_prompt = home_context_prompt(context, redact_pii=_redact_pii)
+        else:
+            context_prompt = "" if source.platform == Platform.LOCAL else \
+                self._pinned_session_context_prompt(context, _redact_pii, session_key, internal=_reuse_pins)
 
         # Per-turn notes ride the user message via the api_content sidecar, NOT context_prompt
         # (appending to the ephemeral system prompt forced a full agent rebuild).
@@ -953,6 +959,8 @@ class GatewayTurnPrepareMixin:
             return record_unexecuted_failure(t("gateway.errors.history_unavailable")), _session_env_tokens
 
         await self._hmwa_first_contact_notes(source, history, turn_sidecar_notes, internal=event.internal)
+        if is_home_key(session_key) and (_surface_note := home_surface_note(context, history, redact_pii=_redact_pii)):
+            turn_sidecar_notes.append(_surface_note)
 
         # Voice channel state rides the user message ONLY when changed (in the system prompt it
         # forced a rebuild + prompt-cache re-key per message).

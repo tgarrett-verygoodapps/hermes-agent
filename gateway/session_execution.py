@@ -191,6 +191,8 @@ class GatewaySessionAgentMixin:
         from gateway.session_policy import policy_for_source
         from gateway.session_worker_construct import session_prefill
         policy = policy_for_source(runner, src)
+        from gateway.session_home_prompt import home_agent_identity
+        user_id, user_id_alt = home_agent_identity(ctx.session_key, src)  # the principal on the home session
         agent = ctx.AIAgent(
             model=turn_route["model"], **turn_route["runtime"], **_checkpoint_agent_kwargs(ctx.user_config),
             max_iterations=max_iterations, quiet_mode=not bool(policy and policy.verbose), verbose_logging=False,
@@ -204,7 +206,7 @@ class GatewaySessionAgentMixin:
             provider_sort=pr.get("sort"), provider_require_parameters=pr.get("require_parameters", False),
             provider_data_collection=pr.get("data_collection"),
             session_id=ctx.session_id, platform=platform_key,
-            user_id=src.user_id, user_id_alt=src.user_id_alt, user_name=src.user_name,
+            user_id=user_id, user_id_alt=user_id_alt, user_name=src.user_name,
             chat_id=src.chat_id, chat_name=src.chat_name, chat_type=src.chat_type, thread_id=src.thread_id,
             gateway_session_key=ctx.session_key, persistence=getattr(runner, "persistence", None),
             # Reload from disk — do not reuse the startup snapshot.
@@ -238,11 +240,11 @@ class GatewaySessionAgentMixin:
         cache_keys = runner._extract_cache_busting_config(ctx.user_config)
         if device:
             cache_keys = {**cache_keys, "user_device.fingerprint": device_fingerprint(device)}
+        from gateway.session_home_prompt import align_home_agent, home_agent_identity
+        user_id, user_id_alt = home_agent_identity(ctx.session_key, ctx.source)
         sig = runner._agent_config_signature(
             turn_route["model"], turn_route["runtime"], ctx.enabled_toolsets, combined_ephemeral,
-            cache_keys=cache_keys,
-            user_id=getattr(ctx.source, "user_id", None),
-            user_id_alt=getattr(ctx.source, "user_id_alt", None),
+            cache_keys=cache_keys, user_id=user_id, user_id_alt=user_id_alt,
             skip_context_files=skip_context_files,
         )
         cache_lock = getattr(runner, "_agent_cache_lock", None)
@@ -261,6 +263,7 @@ class GatewaySessionAgentMixin:
             with cache_lock:
                 cache.pop(ctx.session_key, None)
         if found.reused and agent is not None:
+            align_home_agent(agent, ctx.session_key, platform_key)
             self._runner._apply_fallback_chain_to_agent(agent, None if locked else runner._refresh_fallback_model())
             _refresh_local_compaction(agent)
         self._displaced_agent = found.evicted  # the turn runner's notice dedupe reads it

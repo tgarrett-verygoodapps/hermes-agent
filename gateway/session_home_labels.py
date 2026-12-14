@@ -24,14 +24,21 @@ def surface_id(source: Any) -> Optional[str]:
     return f"{platform}:{chat_id}"
 
 
+def turn_surface(source: Any) -> Optional[tuple[str, str, Optional[list[str]]]]:
+    """``(platform, surface id, context lines)`` of the surface a home-session input came from.
+    The context lines are None for a messaging chat (the session context renders them)."""
+    surface = surface_id(source)
+    return None if surface is None else (source.platform.value, surface, None)
+
+
 def arm_turn_labels(agent: Any, session_key: Optional[str], source: Any,
                     display_metadata: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
     """Arm *agent*'s response target for this turn and return the user message's display metadata
     with the input's source added. Off the home key: no target, metadata returned unchanged."""
-    surface = surface_id(source) if is_home_key(session_key) else None
-    if surface is None:
+    found = turn_surface(source) if is_home_key(session_key) else None
+    if found is None:
         arm_response_target(agent, None)
         return dict(display_metadata) if display_metadata else None
-    platform = source.platform.value
+    platform, surface, _lines = found
     arm_response_target(agent, surface_target(platform, surface))
     return {**(display_metadata or {}), INPUT_SOURCE: surface_source(platform, surface)}
