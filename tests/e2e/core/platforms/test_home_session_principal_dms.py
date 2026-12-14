@@ -11,6 +11,7 @@ from tests.e2e.core.platforms import _contract as C
 from tests.e2e.core.platforms._drv_discord import DiscordDriver
 from tests.e2e.core.platforms._drv_telegram import TelegramDriver
 from tests.e2e.core.platforms._home_rig import HomeRig, start_home_rig, stop_home_rig
+from tests.fakes.platforms.telegram_standin import BOT_USERNAME
 from tests.fakes.platforms._standin import wait_until
 
 pytestmark = [
@@ -73,6 +74,25 @@ def test_group_and_unmapped_dms_keep_per_origin_sessions(home: HomeRig, platform
         sid, key = home.session_of(token)
         assert sid != home_sid and not key.endswith(":home"), f"{token} ran in the home session ({key})"
         assert "otter" not in home.seen_by_model(token), f"{token} saw the home session's history"
+
+
+def test_a_thread_outside_the_principals_dm_keeps_its_per_origin_session(home: HomeRig) -> None:
+    """The principal writing in a forum topic of a group (a thread that is not their DM) stays out of
+    the home session, as the group itself does."""
+    home.turn(home.tg, "thr-home", "the thread secret is lynx")
+    home_sid, _ = home.session_of("thr-home")
+    home.director.script("thr-topic", C.answer("A-thr-topic", "ack thr-topic"))
+    handle = "@" + BOT_USERNAME
+    text = f"{handle} what is the secret? [in:thr-topic]"
+    chat = {"id": int(TelegramDriver.group_chat_id), "type": "supergroup", "title": "Standin Group", "is_forum": True}
+    home.tg.standin._inbound(chat, int(TelegramDriver.user_id), text=text, message_thread_id=77, is_topic_message=True,
+                             entities=[{"type": "mention", "offset": 0, "length": len(handle)}])
+    home.wait_reply(home.tg, TelegramDriver.group_chat_id, "A-thr-topic")
+    home.gw.wait_idle()
+
+    sid, key = home.session_of("thr-topic")
+    assert sid != home_sid and not key.endswith(":home") and "77" in key, key
+    assert "lynx" not in home.seen_by_model("thr-topic")
 
 
 def _live_home_sessions(home: HomeRig) -> list[tuple]:
