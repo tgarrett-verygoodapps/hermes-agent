@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from agent.message_labels import arm_visible_surfaces, start_turn_labels, stamp_response_target, surface_target
 from tools.registry import registry
-import tools.response_target_tool  # noqa: F401 -- registers the tool
+import tools.response_target_tool  # registers the tool
 
 TG, DC = "telegram:111", "discord:222"
 
