@@ -9,8 +9,8 @@ records where it went. A surface the agent cannot see is refused here with the o
 
 Lives in the ``home_session`` toolset, which the gateway folds in only for home-session turns
 (``gateway.session_home.target``), and is available only to a profile with ``home_session.enabled``:
-with the switch off no session's ``tools[]`` changes. Dispatched inline (it needs the running agent);
-a registry dispatch has no turn to arm and refuses.
+with the switch off no session's ``tools[]`` changes. Dispatched inline with the running agent; a
+registry dispatch arms the turn of the agent it passes (``agent=``), and refuses without one.
 """
 
 from __future__ import annotations
@@ -71,6 +71,6 @@ SET_RESPONSE_TARGET_SCHEMA = {
 
 registry.register(
     name=TOOL_NAME, toolset=HOME_SESSION_TOOLSET, schema=SET_RESPONSE_TARGET_SCHEMA,
-    handler=lambda args, **kw: set_response_target_tool(target=args.get("target", "")),
+    handler=lambda args, **kw: set_response_target_tool(target=args.get("target", ""), agent=kw.get("agent")),
     check_fn=check_requirements, emoji="📮",
 )
