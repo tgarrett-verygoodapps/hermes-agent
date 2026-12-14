@@ -79,8 +79,15 @@ class TelegramDriver:
     def redeliver(self, inbound: Inbound) -> None:
         self.standin.redeliver(inbound.raw)
 
-    def document(self, filename: str, data: bytes, mime: str, caption: str = "") -> Inbound:
-        return self._wrap(self.standin.dm_document(int(self.user_id), filename, data, mime, caption))
+    def document(self, filename: str, data: bytes, mime: str, caption: str = "",
+                 user_id: Optional[str] = None) -> Inbound:
+        return self._wrap(self.standin.dm_document(int(user_id or self.user_id), filename, data, mime, caption))
+
+    def voice(self, data: bytes) -> Inbound:
+        return self._wrap(self.standin.dm_voice(int(self.user_id), data))
+
+    def photo(self, data: bytes, caption: str = "") -> Inbound:
+        return self._wrap(self.standin.dm_photo(int(self.user_id), data, caption))
 
     def buttons(self, chat_id: str) -> list[dict[str, Any]]:
         return self.standin.buttons(chat_id)

@@ -400,6 +400,28 @@ class TelegramStandin(StandinServer):
             fields["caption"] = caption
         return self._inbound(chat, user_id, **fields)
 
+    def _dm_file(self, user_id: int, data: bytes, file_path: str, field: str, meta: dict[str, Any],
+                 caption: str = "") -> dict[str, Any]:
+        fid = f"{field}-{len(self.files) + 1}"
+        self.files[fid] = data
+        self.file_paths[fid] = file_path
+        chat = {"id": int(user_id), "type": "private", "first_name": "Tester"}
+        item = {"file_id": fid, "file_unique_id": f"u-{fid}", "file_size": len(data), **meta}
+        fields: dict[str, Any] = {field: [item] if field == "photo" else item}
+        if caption:
+            fields["caption"] = caption
+        return self._inbound(chat, user_id, **fields)
+
+    def dm_voice(self, user_id: int, data: bytes, duration: int = 2) -> dict[str, Any]:
+        """A voice note (Telegram ``voice``: OGG/Opus recorded in the app) in the user's DM."""
+        return self._dm_file(user_id, data, f"voice/file_{len(self.files) + 1}.oga", "voice",
+                             {"duration": duration, "mime_type": "audio/ogg"})
+
+    def dm_photo(self, user_id: int, data: bytes, caption: str = "", ext: str = "png") -> dict[str, Any]:
+        """A photo (one ``PhotoSize``) in the user's DM."""
+        return self._dm_file(user_id, data, f"photos/file_{len(self.files) + 1}.{ext}", "photo",
+                             {"width": 1, "height": 1}, caption)
+
     def callback(self, user_id: int, chat_id: int, message_id: int, data: str) -> dict[str, Any]:
         """A user clicks an inline button under bot message ``message_id``."""
         chat = self._chat(chat_id)
