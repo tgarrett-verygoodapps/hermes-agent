@@ -50,8 +50,9 @@ def set_response_target_tool(target: Any = "", agent: Any = None) -> str:
 SET_RESPONSE_TARGET_SCHEMA = {
     "name": TOOL_NAME,
     "description": (
-        "Choose where your reply to the current message is sent, when the user asks for it somewhere other "
-        "than the surface their message came from (e.g. 'send this to my phone'). Name a surface you can see "
+        "Choose which surface your reply to the current message is sent to. Use it when the user asks for "
+        "the reply somewhere other than where their message came from (e.g. 'send this to my phone'). "
+        "Name a surface you can see "
         "in the conversation's [from <surface>] / [sent to <surface>] labels. Applies to this turn's final "
         "reply only; without it the reply goes back where the message came from."
     ),

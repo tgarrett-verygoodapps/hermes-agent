@@ -33,7 +33,7 @@ def home_turn_toolsets(session_key: Optional[str], enabled: Optional[Sequence[st
     return list(enabled) if HOME_TOOLSET in enabled else [*enabled, HOME_TOOLSET]
 
 
-def turn_surfaces(authority: Any, session_key: str, current: Optional[tuple[str, str]]) -> dict[str, str]:
+def turn_surfaces(authority: Any, session_key: Optional[str], current: Optional[tuple[str, str]]) -> dict[str, str]:
     """surface id -> platform of every surface a home turn's reply may be sent to by the agent's choice."""
     from gateway.session_home_activity import read_activity
     from gateway.session_home_delivery import _home_channel_route
@@ -49,7 +49,7 @@ def turn_surfaces(authority: Any, session_key: str, current: Optional[tuple[str,
     return found
 
 
-def arm_turn_surfaces(agent: Any, authority: Any, session_key: str, current: Optional[tuple[str, str]]) -> None:
+def arm_turn_surfaces(agent: Any, authority: Any, session_key: Optional[str], current: Optional[tuple[str, str]]) -> None:
     """Let *agent* name, this turn, any surface the home session uses (:func:`turn_surfaces`)."""
     from agent.message_labels import arm_visible_surfaces
     try:

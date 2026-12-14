@@ -60,7 +60,7 @@ def close_turn(token: Any) -> None:
         home_turn.reset(token)
 
 
-def bind_agent(agent: Any, session_key: str, current: Optional[tuple[str, str]] = None) -> None:
+def bind_agent(agent: Any, session_key: Optional[str], current: Optional[tuple[str, str]] = None) -> None:
     """The agent running the bound home turn (its choice of target is read after the turn), answering an
     input from *current* (``(platform, surface)``): it may name any surface the home session uses."""
     turn = home_turn.get()
