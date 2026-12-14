@@ -1261,7 +1261,10 @@ class GatewayTurnProgressMixin:
 def local_viewer_turn(runner) -> bool:
     """A local route's viewers read the canonical event stream; ``LocalSessionAdapter.send``
     publishes nothing, so status and notices go to that stream instead. So does a conversation its
-    chat moved past (gateway/session_detached.py): it delivers through that same adapter."""
+    chat moved past (gateway/session_detached.py), and an app's own input on the home session
+    (gateway/session_home_app.py): they deliver through that same adapter."""
     source = getattr(runner._ctx, "source", None) if getattr(runner, "_approval_owner", None) is not None else None
     from gateway.session_detached import detached_route_of
-    return getattr(source, "platform", None) == Platform.LOCAL or detached_route_of(source) is not None
+    from gateway.session_home_app import app_surface_of
+    return (getattr(source, "platform", None) == Platform.LOCAL or detached_route_of(source) is not None
+            or app_surface_of(source) is not None)

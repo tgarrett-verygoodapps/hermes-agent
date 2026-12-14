@@ -112,6 +112,10 @@ class SessionSource:
     # (gateway/session_detached.py). It replaces the chat's key, so nothing keyed by route reaches
     # the chat's current conversation, and delivery goes nowhere.
     detached_route: Optional[str] = field(default=None, repr=False, compare=False)
+    # Wire-INVISIBLE: the app client surface (``desktop:<client name>``) a home-session input came
+    # from (gateway/session_home_app.py). The chat fields stay the home session's, so it keys home;
+    # delivery goes to the app viewers, never the chat.
+    app_surface: Optional[str] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         # Mirror scope_id/guild_id onto each other (scope_id wins) so readers of EITHER agree.

@@ -469,10 +469,10 @@ def _(rid, params: dict) -> dict:
     plus ``source='unknown'`` guard placeholders, #54320); errors fold into ``session_id: null``."""
     with _profile_db(params) as db, _persistence_for(db) as persistence:
         try:
-            # Generous over-fetch: many denied rows must not yield a false "none".
-            rows = ([row for row in _listing_rows(persistence, 200)
-                     if not _auto_resume_denied_source(row)]
-                    if persistence is not None else [])
+            from tui_gateway.home_session_open import home_rows  # the apps open the home session by default
+            # Then a generous over-fetch: many denied rows must not yield a false "none".
+            rows = ([*home_rows(persistence, _listing_rows), *(row for row in _listing_rows(persistence, 200)
+                     if not _auto_resume_denied_source(row))] if persistence is not None else [])
             for row in rows[:1]:
                 return _ok(rid, {"session_id": row.get("id"), "title": row.get("title") or "",
                                  "started_at": row.get("started_at") or 0, "source": row.get("source") or ""})

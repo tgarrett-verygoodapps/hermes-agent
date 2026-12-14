@@ -337,7 +337,9 @@ async def execute_admission(authority, ref, row):
         event = restore_native(row['payload'], authority.runner)
     else:
         from gateway.session_ingress_media import restore_attachments
-        event = MessageEvent(text=row['payload']['text'], source=live.source,
+        from gateway.session_home_app import viewer_source
+        # An app's own input on the home session runs as that app's surface (gateway/session_home_app.py).
+        event = MessageEvent(text=row['payload']['text'], source=viewer_source(authority, live, row),
                              message_id=row['admission_id'], **restore_attachments(row['payload']))
         if 'local_automation_v1' in row['payload']:
             from gateway.session_automation import restore_local_automation

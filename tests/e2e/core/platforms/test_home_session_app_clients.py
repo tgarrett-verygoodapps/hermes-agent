@@ -18,8 +18,10 @@ from typing import Any
 
 import pytest
 
+from tests.e2e.core.platforms import _contract as C
 from tests.e2e.core.platforms._drv_discord import DiscordDriver
 from tests.e2e.core.platforms._drv_telegram import TelegramDriver
+from tests.e2e.core.platforms._home_app import AppClient
 from tests.e2e.core.platforms._helpers import Director
 from tests.e2e.core.platforms._home_rig import HomeRig, start_home_rig, stop_home_rig
 
@@ -29,6 +31,8 @@ pytestmark = [
 ]
 
 PRINCIPALS = {"telegram": TelegramDriver.user_id, "discord": DiscordDriver.user_id}
+TG_SURFACE = f"telegram:{TelegramDriver.user_id}"  # a Telegram DM's chat is the user
+APP_SURFACE = "desktop:hermes-desktop"  # the app's announced client kind and name
 
 
 @pytest.fixture(scope="module")
@@ -36,6 +40,33 @@ def home(tmp_path_factory: pytest.TempPathFactory):
     rig = start_home_rig(tmp_path_factory.mktemp("ha"), {"home_session": {"enabled": True, "principals": PRINCIPALS}})
     yield rig
     stop_home_rig(rig)
+
+
+@pytest.fixture(scope="module")
+def app(home: HomeRig):
+    client = AppClient(home.gw.hermes_home, name="hermes-desktop", kind="desktop")
+    yield client
+    client.close()
+
+
+def _home_sid(app: AppClient) -> str:
+    """The session the app opens by default (``session.most_recent``), attached."""
+    sid = app.call("session.most_recent")["session_id"]
+    assert sid, "the app found no session to open"
+    app.call("session.resume", session_id=sid)
+    return sid
+
+
+def _app_turn(rig: HomeRig, app: AppClient, token: str, text: str) -> str:
+    """Send ``text [in:token]`` from the app into the session it opens by default and wait for the
+    scripted reply on the app's event stream. Returns the session id."""
+    aid = f"A-{token}"
+    rig.director.script(token, C.answer(aid, f"ack {token}"))
+    sid = _home_sid(app)
+    since = app.submit(sid, f"{text} [in:{token}]", f"in-{token}")
+    app.wait_complete(sid, C.foot(aid), since)
+    rig.gw.wait_idle()
+    return sid
 
 
 def _system(rig: HomeRig, token: str) -> str:
@@ -78,3 +109,49 @@ def test_the_current_surface_is_described_on_the_message_not_the_system_prompt(h
     assert "different interface: discord" in switched, switched  # the stock surface-switch note
     assert "**Source:**" not in _last_user(home, "sf-dc2"), "the surface context repeats on the same surface"
 
+
+def test_an_app_client_opens_the_home_session_by_default(home: HomeRig, app: AppClient) -> None:
+    home.turn(home.tg, "op-tg", "hello")
+    home_sid, home_key = home.session_of("op-tg")
+    # A newer conversation of the app's own: the default is still the home session.
+    other = app.call("session.create", request_id="op-other", source="cli")["session_id"]
+    home.director.script("op-other", C.answer("A-op-other", "ack"))
+    app.wait_complete(other, C.foot("A-op-other"), app.submit(other, "elsewhere [in:op-other]", "in-op-other"))
+    home.gw.wait_idle()
+
+    assert home_key.endswith(":home"), home_key
+    assert app.call("session.most_recent")["session_id"] == home_sid
+
+
+def test_an_app_input_is_labelled_with_its_own_source_and_answered_on_the_app(home: HomeRig, app: AppClient) -> None:
+    home.turn(home.tg, "lab-tg", "my locker code is 4417")
+    sid = _app_turn(home, app, "lab-app", "what was my locker code?")
+
+    assert sid == home.session_of("lab-tg")[0]
+    seen = home.seen_by_model("lab-app")
+    assert "my locker code is 4417 [in:lab-tg]" in seen, seen  # the Telegram turn is in the app's request
+    assert _last_user(home, "lab-app").startswith(f"[from {APP_SURFACE}]"), _last_user(home, "lab-app")
+    # Answered on the app only: nothing of it reached the Telegram DM the session first heard from.
+    assert not C.copies(home.tg.visible(TelegramDriver.user_id), "A-lab-app"), home.ctx()
+    stored = home.query("SELECT display_metadata FROM messages WHERE role='user' AND content LIKE ?", ("%[in:lab-app]%",))
+    assert len(stored) == 1 and f'"surface": "{APP_SURFACE}"' in stored[0][0], stored
+
+
+def test_what_the_app_said_is_visible_on_each_dm_and_the_reverse(home: HomeRig, app: AppClient) -> None:
+    _app_turn(home, app, "vis-app", "remember the word heliotrope")
+    home.turn(home.tg, "vis-tg", "which word?")
+    home.turn(home.dc, "vis-dc", "and the number 31")
+    _app_turn(home, app, "vis-app2", "what number?")
+
+    assert f"[from {APP_SURFACE}]\nremember the word heliotrope [in:vis-app]" in home.seen_by_model("vis-tg")
+    assert "remember the word heliotrope [in:vis-app]" in home.seen_by_model("vis-dc")
+    assert "and the number 31 [in:vis-dc]" in home.seen_by_model("vis-app2")
+
+
+def test_the_prompt_prefix_survives_telegram_then_discord_then_the_app(home: HomeRig, app: AppClient) -> None:
+    home.turn(home.tg, "pf-tg", "one")
+    home.turn(home.dc, "pf-dc", "two")
+    _app_turn(home, app, "pf-app", "three")
+
+    _same_prefix(home, "pf-tg", "pf-dc", "pf-app")
+    assert "different interface: desktop" in _last_user(home, "pf-app"), _last_user(home, "pf-app")

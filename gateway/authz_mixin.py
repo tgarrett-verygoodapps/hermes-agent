@@ -444,9 +444,11 @@ class GatewayAuthorizationMixin:
         if source is None:
             return None
         from gateway.session_detached import detached_route_of
-        if detached_route_of(source):
-            # A conversation its chat moved past answers its app viewers only, through the local
-            # adapter's event-stream delivery (gateway/session_detached.py), never the chat.
+        from gateway.session_home_app import app_surface_of
+        if detached_route_of(source) or app_surface_of(source):
+            # A conversation its chat moved past, or an app's own input on the home session, answers
+            # its app viewers only, through the local adapter's event-stream delivery
+            # (gateway/session_detached.py, gateway/session_home_app.py), never the chat.
             from gateway.session_identity import identity_of
             identity = identity_of(source)
             profile = identity.runtime_profile if identity is not None else getattr(source, "profile", None)

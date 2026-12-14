@@ -12,7 +12,8 @@ import importlib.metadata
 import os
 import sqlite3
 import sys
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
@@ -22,9 +23,47 @@ import pytest
 from tests.e2e.core.platforms import _contract as C
 from tests.e2e.core.platforms._drv_discord import DiscordDriver
 from tests.e2e.core.platforms._drv_telegram import TelegramDriver
-from tests.e2e.core.platforms._helpers import Director, GatewayUnderTest
+from tests.e2e.core.platforms._helpers import _TOKEN_RE, Director, GatewayUnderTest
 from tests.fakes.fake_llm_provider import FakeLLMServer, write_hermes_home
 from tests.fakes.platforms._standin import wait_until
+
+
+class Gate:
+    """In front of the ``Director``: holds a token's model requests until the test releases them, and
+    records the most model requests the gateway ever had in flight at once (``peak``)."""
+
+    def __init__(self, director: Director) -> None:
+        self.director = director
+        self._lock = threading.Lock()
+        self._in_flight = 0
+        self.peak = 0
+        self._held: dict[str, threading.Event] = {}
+        self.arrived: dict[str, threading.Event] = {}
+
+    def hold(self, token: str) -> None:
+        self._held[token], self.arrived[token] = threading.Event(), threading.Event()
+
+    def release(self, token: str) -> None:
+        self._held[token].set()
+
+    def wait_arrived(self, token: str) -> None:
+        assert self.arrived[token].wait(C.TURN_TIMEOUT), f"{token}: its turn never reached the model"
+
+    def __call__(self, record: dict) -> Any:
+        users = [m for m in record["body"].get("messages", []) if m.get("role") == "user"]
+        tokens = _TOKEN_RE.findall(Director._text(users[-1])) if users else []
+        token = tokens[-1] if tokens else ""
+        with self._lock:
+            self._in_flight += 1
+            self.peak = max(self.peak, self._in_flight)
+        try:
+            if token in self._held:
+                self.arrived[token].set()
+                self._held[token].wait(C.TURN_TIMEOUT)
+            return self.director(record)
+        finally:
+            with self._lock:
+                self._in_flight -= 1
 
 
 @dataclass
@@ -34,6 +73,7 @@ class HomeRig:
     dc: DiscordDriver
     director: Director
     llm: FakeLLMServer
+    gate: Gate = field(default=None)  # type: ignore[assignment]
 
     def ctx(self) -> str:
         return f"{self.tg.describe()}\n{self.dc.describe()}\n{self.gw.tail(4000)}"
@@ -91,7 +131,8 @@ def start_home_rig(root: Path, config: dict[str, Any], *,
     tg.start()
     dc.start()
     director = Director()
-    llm = FakeLLMServer(director)
+    gate = Gate(director)
+    llm = FakeLLMServer(gate)
     llm.start()
     cfg = C.merge(C.merge(tg.gateway_config(), dc.gateway_config()), config)
     gw = GatewayUnderTest(root, llm_base_url=llm.base_url, config=cfg,
@@ -101,7 +142,7 @@ def start_home_rig(root: Path, config: dict[str, Any], *,
         cfg_path = write_hermes_home(gw.hermes_home / "profiles" / name, llm.base_url) / "config.yaml"
         merged = C.merge(yaml.safe_load(cfg_path.read_text()), profile_cfg)
         cfg_path.write_text(yaml.safe_dump(merged, sort_keys=False), encoding="utf-8")
-    rig = HomeRig(gw=gw, tg=tg, dc=dc, director=director, llm=llm)
+    rig = HomeRig(gw=gw, tg=tg, dc=dc, director=director, llm=llm, gate=gate)
     try:
         gw.start()
     except BaseException:

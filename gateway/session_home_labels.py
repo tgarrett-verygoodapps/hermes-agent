@@ -27,6 +27,9 @@ def surface_id(source: Any) -> Optional[str]:
 def turn_surface(source: Any) -> Optional[tuple[str, str, Optional[list[str]]]]:
     """``(platform, surface id, context lines)`` of the surface a home-session input came from.
     The context lines are None for a messaging chat (the session context renders them)."""
+    from gateway.session_home_app import app_surface_record
+    if (app := app_surface_record(source)) is not None:
+        return app
     surface = surface_id(source)
     return None if surface is None else (source.platform.value, surface, None)
 

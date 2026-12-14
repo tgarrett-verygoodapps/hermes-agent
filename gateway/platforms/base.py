@@ -4531,13 +4531,13 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
             from gateway.profile_routing import ProfileRouteRejected
             try:
                 profile = self.gateway_runner._profile_name_for_source(
-                    SessionSource(**fields), adapter_profile=owner_profile) or owner_profile
+                    SessionSource(**fields), adapter_profile=owner_profile) or owner_profile  # ty: ignore[invalid-argument-type]  # per-key types; ty unions the dict's values
             except ProfileRouteRejected as exc:
                 profile_route_rejected, rejected_profile = True, exc.profile
             except Exception:
                 logger.warning("Profile resolution failed for %s/%s, defaulting to active profile",
                                self.platform, chat_id, exc_info=True)
-        source = SessionSource(**fields, profile=profile, role_authorized=role_authorized,
+        source = SessionSource(**fields, profile=profile, role_authorized=role_authorized,  # ty: ignore[invalid-argument-type]  # as above
                                auto_thread_created=auto_thread_created,
                                auto_thread_initial_name=auto_thread_initial_name)
         # Transport-only, kept out of to_dict(): the receiving adapter is authoritative this turn

@@ -74,6 +74,12 @@ def home_key(namespace: str) -> str:
     return f'{namespace}:{_SLOT}'
 
 
+def enabled_home_keys() -> tuple[str, ...]:
+    """The home key of every profile this process serves with the switch on. A profile's sessions
+    live in its own state.db, so in any one store at most one of them names a session."""
+    return tuple(home_key(namespace) for namespace in sorted(_SETTINGS))
+
+
 def is_home_key(key: Any) -> bool:
     parts = key.split(':') if isinstance(key, str) else ()
     return len(parts) == 3 and parts[0] == 'agent' and parts[2] == _SLOT
