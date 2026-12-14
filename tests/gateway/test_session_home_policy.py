@@ -37,9 +37,13 @@ def test_a_reply_falls_back_to_the_home_channel_when_its_surface_cannot_receive(
     assert response_target(_inputs(surface_source("desktop", APP), down=(APP,))) == surface_target("telegram", HOME)
 
 
-def test_nothing_is_sent_when_neither_the_surface_nor_the_home_channel_can_receive() -> None:
-    assert response_target(_inputs(surface_source("desktop", APP), down=(APP, HOME))) == silent_target()
-    assert response_target(_inputs(surface_source("desktop", APP), down=(APP,), home=None)) == silent_target()
+def test_a_reply_nothing_can_receive_still_names_a_target_and_is_never_silent() -> None:
+    # Only a trigger turn may be silent: a reply the principal asked for still names where it is owed
+    # (the home channel, else the asking surface); the delivery records "nothing sent" if that refuses.
+    assert response_target(_inputs(surface_source("desktop", APP), down=(APP, HOME))) == \
+        surface_target("telegram", HOME)
+    assert response_target(_inputs(surface_source("desktop", APP), down=(APP,), home=None)) == \
+        surface_target("desktop", APP)
 
 
 def test_a_turn_that_took_in_inputs_from_two_surfaces_replies_to_the_latest() -> None:
@@ -72,6 +76,65 @@ def test_a_target_the_agent_chose_wins_over_the_surface_rules() -> None:
     assert response_target(_inputs(surface_source("telegram", TG), down=(DC,), agent=chosen)) == chosen
 
 
+# ── trigger rules ───────────────────────────────────────────────────────────
+
+CRON = trigger_source("cron", "cron:email-check")
+WINDOW = 30 * 60
+
+
+def _trigger(surfaces: dict[str, Surface], *, home: tuple[str, str] | None = ("telegram", HOME),
+             silent: bool = False, window: float = WINDOW) -> TargetInputs:
+    return TargetInputs(inputs=(CRON,), surfaces=surfaces, home_channel=home, now=NOW, silent=silent,
+                        active_window_s=window)
+
+
+def _seen(platform: str, minutes_ago: float, *, reachable: bool = True, unprompted: bool = True) -> Surface:
+    return Surface(platform=platform, reachable=reachable, unprompted=unprompted, last_input_at=NOW - minutes_ago * 60)
+
+
+def test_a_trigger_output_goes_to_the_most_recently_active_surface() -> None:
+    facts = _trigger({TG: _seen("telegram", 20), DC: _seen("discord", 5), HOME: _seen("telegram", 600)})
+    assert response_target(facts) == surface_target("discord", DC)
+
+
+def test_a_surface_the_principal_last_used_outside_the_window_is_not_active() -> None:
+    facts = _trigger({DC: _seen("discord", 31), HOME: _seen("telegram", 600)})
+    assert response_target(facts) == surface_target("telegram", HOME)
+
+
+def test_the_window_is_configurable() -> None:
+    surfaces = {DC: _seen("discord", 45), HOME: _seen("telegram", 600)}
+    assert response_target(_trigger(surfaces, window=60 * 60)) == surface_target("discord", DC)
+    assert response_target(_trigger(surfaces, window=10 * 60)) == surface_target("telegram", HOME)
+
+
+def test_a_surface_that_cannot_take_unprompted_messages_is_never_active() -> None:
+    facts = _trigger({APP: _seen("desktop", 1, unprompted=False), TG: _seen("telegram", 10),
+                      HOME: _seen("telegram", 600)})
+    assert response_target(facts) == surface_target("telegram", TG)
+
+
+def test_an_active_surface_that_cannot_receive_now_gives_way_to_the_next_active_one() -> None:
+    facts = _trigger({DC: _seen("discord", 1, reachable=False), TG: _seen("telegram", 10),
+                      HOME: _seen("telegram", 600)})
+    assert response_target(facts) == surface_target("telegram", TG)
+
+
+def test_a_trigger_output_goes_to_the_home_channel_when_no_surface_is_active() -> None:
+    assert response_target(_trigger({HOME: _seen("telegram", 600)})) == surface_target("telegram", HOME)
+    assert response_target(_trigger({})) == silent_target()  # no home channel to receive it either
+
+
+def test_a_trigger_turn_with_nothing_to_say_is_silent() -> None:
+    assert response_target(_trigger({DC: _seen("discord", 1), HOME: _seen("telegram", 600)}, silent=True)) == \
+        silent_target()
+
+
+def test_a_principal_input_folded_into_a_trigger_turn_is_answered_on_its_surface() -> None:
+    facts = TargetInputs(inputs=(CRON, surface_source("telegram", TG)), now=NOW, silent=True,
+                         surfaces={TG: _seen("telegram", 0), DC: _seen("discord", 0)}, home_channel=None)
+    assert response_target(facts) == surface_target("telegram", TG)
+
 
 # ── invariants ──────────────────────────────────────────────────────────────
 
@@ -94,7 +157,8 @@ def _facts(draw: st.DrawFn, agent: st.SearchStrategy) -> TargetInputs:
         unprompted=st.booleans(), last_input_at=st.none() | st.floats(0, NOW))))
     home = draw(st.none() | _SURFACE_IDS.map(lambda s: (s.split(":", 1)[0], s)))
     return TargetInputs(inputs=tuple(draw(st.lists(_source(), max_size=4))), surfaces=surfaces, home_channel=home,
-                        agent_target=draw(agent), now=NOW)
+                        agent_target=draw(agent), now=NOW, silent=draw(st.booleans()),
+                        active_window_s=draw(st.floats(0, 4 * WINDOW)))
 
 
 _AGENT_TARGETS = _SURFACE_IDS.map(lambda s: surface_target(s.split(":", 1)[0], s, chosen_by="agent")) | \
@@ -105,8 +169,39 @@ _AGENT_TARGETS = _SURFACE_IDS.map(lambda s: surface_target(s.split(":", 1)[0], s
 def test_the_result_is_always_exactly_one_well_formed_target(facts: TargetInputs) -> None:
     target = response_target(facts)
     assert isinstance(target, dict) and target_label(target) is not None, target
-    if target["kind"] == "surface" and target["chosen_by"] == "policy":
+    if target["kind"] == "surface" and target["chosen_by"] == "policy" and _anything_reachable(facts):
         assert facts.surfaces[target["surface"]].reachable, "the policy picked a surface that can't receive"
+
+
+def _principal_turn(facts: TargetInputs) -> bool:
+    return any(source["kind"] == "surface" for source in facts.inputs)
+
+
+def _anything_reachable(facts: TargetInputs) -> bool:
+    """A surface the policy may pick that can receive: for a principal's reply, its latest input's surface
+    or the home channel; for a trigger's output, any surface."""
+    if not _principal_turn(facts):
+        return True
+    latest = [s["surface"] for s in facts.inputs if s["kind"] == "surface"][-1]
+    candidates = [latest] + ([facts.home_channel[1]] if facts.home_channel else [])
+    return any(facts.surfaces.get(s) is not None and facts.surfaces[s].reachable for s in candidates)
+
+
+@given(_facts(st.none()))
+def test_only_a_trigger_turn_is_ever_silent(facts: TargetInputs) -> None:
+    if response_target(facts)["kind"] == "silent":
+        assert not _principal_turn(facts), "the policy sent nothing for a turn the principal asked for"
+
+
+@given(_facts(st.none()))
+def test_a_trigger_output_only_ever_goes_to_an_active_surface_or_the_home_channel(facts: TargetInputs) -> None:
+    target = response_target(facts)
+    if _principal_turn(facts) or target["kind"] == "silent":
+        return
+    known = facts.surfaces[target["surface"]]
+    active = (known.unprompted and known.last_input_at is not None
+              and facts.now - known.last_input_at <= facts.active_window_s)
+    assert active or (facts.home_channel is not None and target["surface"] == facts.home_channel[1]), target
 
 
 @given(_facts(_AGENT_TARGETS))

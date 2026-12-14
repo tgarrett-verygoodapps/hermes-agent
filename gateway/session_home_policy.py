@@ -33,6 +33,8 @@ class TargetInputs:
     home_channel: Optional[tuple[str, str]] = None  # (platform, surface id)
     agent_target: Optional[Mapping[str, Any]] = None
     now: float = 0.0
+    silent: bool = False  # the turn ended with nothing to say (only a trigger's turn may stay silent)
+    active_window_s: float = 30 * 60.0  # a surface used within this long is active (unprompted surfaces only)
 
 
 def _reachable(facts: TargetInputs, surface: Optional[str]) -> bool:
@@ -40,12 +42,10 @@ def _reachable(facts: TargetInputs, surface: Optional[str]) -> bool:
     return known is not None and known.reachable
 
 
-def _fallback(facts: TargetInputs) -> dict[str, Any]:
-    """Nowhere better to send it: the home channel, or nothing when that can't receive either."""
+def _home_channel(facts: TargetInputs) -> Optional[dict[str, Any]]:
+    """The home channel when it can receive, else None."""
     home = facts.home_channel
-    if home is not None and _reachable(facts, home[1]):
-        return surface_target(*home)
-    return silent_target()
+    return surface_target(*home) if home is not None and _reachable(facts, home[1]) else None
 
 
 def _latest_principal_input(facts: TargetInputs) -> Optional[tuple[str, str]]:
@@ -59,13 +59,38 @@ def _latest_principal_input(facts: TargetInputs) -> Optional[tuple[str, str]]:
 
 
 def _reply_target(facts: TargetInputs, platform: str, surface: str) -> dict[str, Any]:
-    """A reply to an input from *surface*: that surface, or the fallback when it can't receive."""
-    return surface_target(platform, surface) if _reachable(facts, surface) else _fallback(facts)
+    """A reply to an input from *surface*: that surface, else the home channel. Never silent: when
+    neither can receive, the reply still names where it is owed (the home channel, else the asking
+    surface), and the delivery records that nothing was sent once that send refuses too."""
+    if _reachable(facts, surface):
+        return surface_target(platform, surface)
+    reachable_home = _home_channel(facts)
+    if reachable_home is not None:
+        return reachable_home
+    return surface_target(*facts.home_channel) if facts.home_channel is not None else surface_target(platform, surface)
+
+
+def _active_surfaces(facts: TargetInputs) -> list[tuple[float, str, Surface]]:
+    """``(last input, surface id, surface)`` of each active surface that can receive now, most recent
+    first: it takes unprompted messages and the principal sent an input from it within the window."""
+    found = []
+    for surface, known in facts.surfaces.items():
+        last = known.last_input_at
+        if known.unprompted and known.reachable and last is not None and facts.now - last <= facts.active_window_s:
+            found.append((last, surface, known))
+    return sorted(found, key=lambda item: (-item[0], item[1]))
 
 
 def _unprompted_target(facts: TargetInputs) -> dict[str, Any]:
-    """A response no principal input asked for (a trigger's turn). The trigger rules belong here."""
-    return _fallback(facts)
+    """A response no principal input asked for (a trigger's turn, a background result): nothing when the
+    turn had nothing to say; else the most recently active surface; else the home channel; else nothing."""
+    if facts.silent:
+        return silent_target()
+    active = _active_surfaces(facts)
+    if active:
+        _last, surface, known = active[0]
+        return surface_target(known.platform, surface)
+    return _home_channel(facts) or silent_target()
 
 
 def _agent_choice(target: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any]]:
@@ -83,7 +108,8 @@ def _agent_choice(target: Optional[Mapping[str, Any]]) -> Optional[dict[str, Any
 def response_target(facts: TargetInputs) -> dict[str, Any]:
     """The one target a response goes to: the agent's own choice when it made one; else the surface of
     the latest input the principal sent (the home channel when that can't receive); else the
-    unprompted rules."""
+    unprompted rules (silent when the turn said nothing, the most recently active surface, the home
+    channel). Only a turn without a principal input is ever silent by the policy's choice."""
     chosen = _agent_choice(facts.agent_target)
     if chosen is not None:
         return chosen
