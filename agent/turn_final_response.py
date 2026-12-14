@@ -440,6 +440,8 @@ def finish_text_response(
         else:
             final_msg["content"] = final_response
     publish_held_final_row(agent, final_msg, final_response, _joined)
+    from agent.message_labels import stamp_response_target
+    stamp_response_target(agent, final_msg)
 
     append_message(messages, final_msg)
     # Make the answer durable before leaving the loop (_DB_PERSISTED_MARKER keeps

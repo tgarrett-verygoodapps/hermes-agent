@@ -281,6 +281,7 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 - The first home session starts empty. Compression works as usual; when it rotates the conversation into a continuation, the continuation becomes the home session.
 - The section is read when the gateway starts: restart the gateway after changing it.
 - Mapping a principal does not authorize anyone. The platform's allowlist (`TELEGRAM_ALLOWED_USERS`, ...) still decides who may talk to the agent.
+- Every message in the home session records where it came from or where it was sent. When the agent reads the conversation, each of your messages starts with a short label such as `[from telegram:123456789]`, and each reply with `[sent to telegram:123456789]` (a surface is written `<platform>:<chat id>`). The labels are added only to what the model reads: the stored messages, and what the session shows you, keep the text exactly as it was typed and sent.
 
 ## Cross-Platform Handoff
 

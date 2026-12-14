@@ -1198,8 +1198,11 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 # Internal self-injected turn: type the persisted user row so UIs render it as a
                 # timeline notice, not a user bubble (stripped from provider payloads downstream).
                 kwargs["persist_user_display_kind"] = ctx.persist_user_display_kind
-            if ctx.persist_user_display_metadata:
-                kwargs["persist_user_display_metadata"] = ctx.persist_user_display_metadata
+            from gateway.session_home_labels import arm_turn_labels
+            # A home-session turn records its input's source and arms its response target.
+            user_display_metadata = arm_turn_labels(agent, ctx.session_key, ctx.source, ctx.persist_user_display_metadata)
+            if user_display_metadata:
+                kwargs["persist_user_display_metadata"] = user_display_metadata
             if ctx.moa_config is not None:
                 kwargs["moa_config"] = ctx.moa_config
             from gateway.session_onboarding import arm_onboarding_turn
