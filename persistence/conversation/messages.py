@@ -1239,8 +1239,8 @@ class MessageRepository(Protocol):
         """Stamp ``display_kind`` and replace ``display_metadata`` on the newest active row with this role and content; False when none matches or an argument is empty."""
         ...
 
-    def set_latest_display_metadata_key(self, session_id: SessionId, *, role: str, key: str, value: JsonValue) -> bool:
-        """Set ``display_metadata[key] = value`` on the newest active row with this role whose display metadata already holds ``key`` (its other keys stay); False when none does or ``key`` is empty."""
+    def set_message_display_metadata_key(self, session_id: SessionId, *, message_uid: str, key: str, value: JsonValue) -> bool:
+        """Set ``display_metadata[key] = value`` on the active row whose ``message_uid`` is ``message_uid`` (its other keys stay); False when no active row has that uid or an argument is empty."""
         ...
 
     def set_latest_user_api_content(self, session_id: SessionId, content: JsonValue, api_content: str) -> bool:

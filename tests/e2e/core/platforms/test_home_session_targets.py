@@ -19,9 +19,11 @@ import pytest
 from tests.e2e.core.platforms import _contract as C
 from tests.e2e.core.platforms._drv_discord import DiscordDriver
 from tests.e2e.core.platforms._drv_telegram import TelegramDriver
+from tests.e2e.core.platforms._helpers import Director
 from tests.e2e.core.platforms._home_app import AppClient
 from tests.e2e.core.platforms._home_rig import HomeRig, start_home_rig, stop_home_rig
-from tests.fakes.fake_llm_provider import Text, ToolCall
+from tests.fakes.fake_llm_provider import Error, Text, ToolCall
+from tests.fakes.platforms._standin import wait_until
 
 pytestmark = [
     pytest.mark.spawns_gateway_lookalike,
@@ -71,6 +73,20 @@ def test_a_reply_its_dm_refuses_goes_to_the_home_channel_and_records_it(home: Ho
 
     assert _target_of(home, aid) == {"kind": "surface", "platform": "telegram", "surface": HOME_SURFACE,
                                      "chosen_by": "policy"}
+
+
+def test_a_turn_without_a_reply_of_its_own_never_rewrites_where_an_earlier_reply_went(home: HomeRig) -> None:
+    """Each turn records its target on its own reply: a failed model call (no reply row of its own)
+    leaves the previous turn's record as it was, on another surface too."""
+    home.turn(home.tg, "rt-before-fail", "hello")
+    home.director.script("rt-fail-dc", *[Error(400, "invalid request: scripted")] * 4)
+    home.dc.dm("and now? [in:rt-fail-dc]")
+    wait_until(lambda: "rt-fail-dc" in home.director.requests, "the failing turn reached the model",
+               timeout=C.TURN_TIMEOUT, on_timeout=home.ctx)
+    home.gw.wait_idle()
+
+    assert _target_of(home, "A-rt-before-fail") == {"kind": "surface", "platform": "telegram",
+                                                    "surface": TG_SURFACE, "chosen_by": "policy"}
 
 
 def test_an_app_reply_goes_to_the_home_channel_when_the_app_left_before_it(home: HomeRig) -> None:
@@ -138,3 +154,33 @@ def test_a_job_scheduled_from_an_app_turn_reports_to_the_apps_not_the_first_dm(h
     jobs = jobs.get("jobs", jobs) if isinstance(jobs, dict) else jobs
     origin = next(job for job in jobs if job.get("name") == "or-check").get("origin")
     assert origin is not None and (origin["platform"], origin["chat_id"]) == ("local", sid), origin
+
+
+def _assistant_text(rig: HomeRig, token: str, aid: str) -> str:
+    """The text of reply *aid* as the first model request of ``token``'s turn carried it."""
+    found = [Director._text(m) for m in rig.director.requests[token][0]["messages"]
+             if m.get("role") == "assistant" and C.head(aid) in Director._text(m)]
+    assert len(found) == 1, found
+    return found[0]
+
+
+# Last in the module: it restarts the module's gateway.
+def test_a_target_the_delivery_rewrote_renders_the_same_bytes_warm_and_after_a_restart(home: HomeRig) -> None:
+    """The delivery records the target a reply reached over the provisional one stamped at the end of
+    the turn: the next turn on the warm agent and a turn after a restart (history rebuilt from the
+    store) both render that reply with the recorded target, byte for byte."""
+    aid = "A-rt-moved"
+    home.director.script("rt-moved", C.answer(aid, "ack"))
+    home.dc.fail_send(times=20, match=lambda text: C.foot(aid) in C.norm(text))
+    home.dc.dm("still there? [in:rt-moved]")
+    home.wait_reply(home.tg, TelegramDriver.home_channel, aid)
+    home.gw.wait_idle()
+
+    home.turn(home.dc, "rt-moved-warm", "next")
+    warm = _assistant_text(home, "rt-moved-warm", aid)
+    home.gw.stop()
+    home.gw.start()
+    home.turn(home.dc, "rt-moved-cold", "again")
+
+    assert warm.startswith(f"[sent to {HOME_SURFACE}]\n"), warm
+    assert _assistant_text(home, "rt-moved-cold", aid) == warm

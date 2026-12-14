@@ -43,7 +43,7 @@ from ._store.messages import (
     get_messages_around, get_messages_as_conversation, get_resume_conversations, gateway_input_owner_row, has_gateway_input_owner,
     has_platform_message_id, latest_conversation_boundary, latest_conversation_role, latest_message_row_id,
     message_count, purge_stale_tool_call_markers, replace_messages, resolve_active_row_id,
-    set_latest_display_metadata_key, set_latest_matching_message_display_kind, set_message_reaction, set_user_message_content, take_unseen_reactions,
+    set_latest_matching_message_display_kind, set_message_display_metadata_key, set_message_reaction, set_user_message_content, take_unseen_reactions,
 )
 from ._store.messages_sql import _parse_tool_calls
 from ._store.prune_rewrite import rewrite_pruned_rows, rewritten_held_row_ids
@@ -472,10 +472,12 @@ class SQLiteMessageRepository:
                 session_id, role=role, content=content, display_kind=display_kind,
                 display_metadata=None if display_metadata is None else dict(display_metadata))
 
-    def set_latest_display_metadata_key(self, session_id: SessionId, *, role: str, key: str, value: JsonValue) -> bool:
+    def set_message_display_metadata_key(self, session_id: SessionId, *, message_uid: str, key: str,
+                                         value: JsonValue) -> bool:
         holder = self._store.holder()
         with _refusals(holder, session_id):
-            return set_latest_display_metadata_key(holder, session_id, role=role, key=key, value=copy.deepcopy(value))
+            return set_message_display_metadata_key(holder, session_id, message_uid=message_uid, key=key,
+                                                    value=copy.deepcopy(value))
 
     def set_latest_user_api_content(self, session_id: SessionId, content: JsonValue, api_content: str) -> bool:
         holder = self._store.holder()

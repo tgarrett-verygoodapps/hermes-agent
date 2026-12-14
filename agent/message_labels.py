@@ -36,6 +36,8 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping, MutableMapping, Optional
 
+from session_rules.turns import MESSAGE_UID, message_uid_or_none, mint_uid
+
 INPUT_SOURCE = "input_source"
 RESPONSE_TARGET = "response_target"
 VOICE_NOTE = "voice_note"
@@ -49,6 +51,7 @@ EARLIER = "earlier"
 
 _PENDING_TARGET = "_response_target_pending"
 _STAMPED_TARGET = "_response_target_stamped"
+_STAMPED_UID = "_response_target_message_uid"
 _STAGED_SOURCES = "_input_sources_staged"
 _VISIBLE_SURFACES = "_response_surfaces_visible"
 
@@ -162,6 +165,7 @@ def start_turn_labels(agent: Any, target: Optional[Mapping[str, Any]]) -> None:
     """A new turn: arm *target* and forget everything the previous turn left on *agent*."""
     arm_response_target(agent, target)
     setattr(agent, _STAMPED_TARGET, None)
+    setattr(agent, _STAMPED_UID, None)
     setattr(agent, _STAGED_SOURCES, [])
     setattr(agent, _VISIBLE_SURFACES, None)
 
@@ -195,14 +199,26 @@ def stamped_target(agent: Any) -> Optional[dict[str, Any]]:
     return dict(target) if isinstance(target, dict) else None
 
 
+def stamped_message_uid(agent: Any) -> Optional[str]:
+    """The ``message_uid`` of the message this turn's target was stamped on, else None: the delivery
+    records the target the reply actually reached on that message, and on no other."""
+    uid = getattr(agent, _STAMPED_UID, None)
+    return uid if isinstance(uid, str) and uid else None
+
+
 def stamp_response_target(agent: Any, message: MutableMapping[str, Any]) -> None:
-    """Record the armed target on *message* (the turn's final assistant message), once. The
-    delivery records the target it actually reached over it afterwards."""
+    """Record the armed target on *message* (the turn's final assistant message), once, and remember
+    which message it is (its ``message_uid``, minted here when it has none yet). The delivery records
+    the target it actually reached over it afterwards."""
     target = getattr(agent, _PENDING_TARGET, None)
     if not isinstance(target, dict):
         return
     setattr(agent, _PENDING_TARGET, None)
     setattr(agent, _STAMPED_TARGET, dict(target))
+    uid = message_uid_or_none(message)
+    if uid is None:
+        uid = message[MESSAGE_UID] = mint_uid()
+    setattr(agent, _STAMPED_UID, uid)
     metadata = message.get("display_metadata")
     message["display_metadata"] = {**(metadata if isinstance(metadata, dict) else {}), RESPONSE_TARGET: target}
 

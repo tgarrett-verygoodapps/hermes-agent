@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
-from agent.message_labels import RESPONSE_TARGET, silent_target, stamped_target
+from agent.message_labels import RESPONSE_TARGET, silent_target, stamped_message_uid, stamped_target
 from gateway.response_filters import is_intentional_silence_response
 from gateway.session_home.activity import authority_activity, record_activity, viewer_surfaces
 from gateway.session_home.folded import turn_inputs, turn_records
@@ -63,6 +63,7 @@ class HomeReply:
     routes: Mapping[str, SurfaceRoute]
     home_channel: Optional[Surface]
     agent_target: Optional[dict[str, Any]]
+    reply_uid: Optional[str] = None  # the ``message_uid`` of the turn's own reply, when it stamped one
     silent: bool = False  # the turn ended with nothing to say
     active_window_s: float = 30 * 60.0
 
@@ -100,11 +101,12 @@ def plan_reply(authority: Any, live: Any, ref: Any, event: Any, home: Any, respo
     if channel is not None:
         routes.setdefault(channel.surface.id, channel)
     chosen = stamped_target(turn.agent) if turn.agent is not None else None
+    reply_uid = stamped_message_uid(turn.agent) if turn.agent is not None else None
     agent_target = chosen if chosen is not None and chosen.get('chosen_by') == 'agent' else None
     _known_routes(authority, routes)
     return HomeReply(ref=ref, route_key=live.route, home=home, inputs=tuple(records), routes=routes,
                      home_channel=None if channel is None else channel.surface, agent_target=agent_target,
-                     silent=_is_silence(response), active_window_s=settings.active_window_s)
+                     reply_uid=reply_uid, silent=_is_silence(response), active_window_s=settings.active_window_s)
 
 
 async def plan_home_reply(turn: SettledTurn) -> bool:
@@ -152,11 +154,15 @@ async def send_to_surface(authority: Any, route_key: str, route: SurfaceRoute, r
         return False
 
 
-async def _record(authority: Any, ref: Any, target: dict[str, Any]) -> None:
+async def _record(authority: Any, plan: HomeReply, target: dict[str, Any]) -> None:
+    """Record *target* on the turn's own reply; a turn that stamped none (a failed model call) records
+    nothing, so no earlier reply's record is ever rewritten."""
+    if plan.reply_uid is None:
+        return
     messages = authority_persistence(authority).messages
     try:
-        await asyncio.to_thread(messages.set_latest_display_metadata_key, authority.physical_target(ref),
-                                role='assistant', key=RESPONSE_TARGET, value=target)
+        await asyncio.to_thread(messages.set_message_display_metadata_key, authority.physical_target(plan.ref),
+                                message_uid=plan.reply_uid, key=RESPONSE_TARGET, value=target)
     except Exception:  # health: allow BLE001 -- the reply went out; only its record is missing
         logger.warning('Could not record the home-session response target', exc_info=True)
 
@@ -169,7 +175,7 @@ async def deliver_reply(authority: Any, admission_id: str, response: Any) -> boo
     if plan is None:
         return False
     target = await _deliver(authority, plan, response)
-    await _record(authority, plan.ref, target)
+    await _record(authority, plan, target)
     return True
 
 
