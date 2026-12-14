@@ -23,7 +23,8 @@ from gateway.session import (
     SessionSource, _session_key_namespace, build_channel_continuity_note,
     build_session_context,
 )
-from gateway.session_home import is_home_key
+from gateway.session_home.prompt import home_context_prompt, home_surface_note
+from gateway.session_home.settings import is_home_key
 from gateway.session_transcript import TranscriptReadError
 from gateway.turn_context import TurnContext
 from gateway.turn_lease import DEFAULT_LEASE_WAIT, TurnLeaseTimeoutError
@@ -911,9 +912,8 @@ class GatewayTurnPrepareMixin:
         _reuse_pins = event.internal or getattr(event, "inherit_channel_pin", False)
         if source.platform != Platform.LOCAL and _reuse_pins and session_key:
             await self._rehydrate_prompt_pins(session_key, session_entry.session_id)
-        from gateway.session_home_prompt import home_context_prompt, home_surface_note
         if is_home_key(session_key):
-            # The same bytes on every surface (gateway/session_home_prompt.py): no pin to keep.
+            # The same bytes on every surface (gateway/session_home/prompt.py): no pin to keep.
             context_prompt = home_context_prompt(context, redact_pii=_redact_pii)
         else:
             context_prompt = "" if source.platform == Platform.LOCAL else \

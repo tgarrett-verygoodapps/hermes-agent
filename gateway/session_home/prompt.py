@@ -14,7 +14,7 @@ For a home-session turn instead:
 * the agent is built for the principal (:func:`home_agent_identity`), not the sending account, so
   its cache signature does not change with the surface;
 * what IS per surface rides the user message (the api_content sidecar, byte-stable on replay): the
-  ``[from <surface>]`` label on every input (:mod:`gateway.session_home_labels`), the stock surface
+  ``[from <surface>]`` label on every input (:mod:`gateway.session_home.labels`), the stock surface
   switch note when the interface changes (:mod:`agent.surface_switch`), and, when the surface differs
   from the previous input's, the surface's own context lines (:func:`home_surface_note`).
 
@@ -27,7 +27,9 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from agent.message_labels import input_source_of
-from gateway.session_home import is_home_key
+from gateway.session import session_context_header, session_context_tail, session_source_lines
+from gateway.session_home.settings import is_home_key
+from gateway.session_home.surface import app_context_lines, source_surface
 
 _HOME_SOURCE = (
     "**Source:** Home session — one conversation across the user's direct messages on every connected "
@@ -41,7 +43,6 @@ _NOTE_OPEN = "[System: Surface context for this message (it replaces any earlier
 def home_context_prompt(context: Any, *, redact_pii: bool = False) -> str:
     """The home session's "Current Session Context" block: identical bytes whatever surface the
     current message came from. ``privacy.redact_pii`` applies as configured, not per platform."""
-    from gateway.session import session_context_header, session_context_tail
     return "\n".join([*session_context_header(), _HOME_SOURCE,
                       *session_context_tail(context, _HOME_ORIGIN, redact_pii=redact_pii)])
 
@@ -49,13 +50,12 @@ def home_context_prompt(context: Any, *, redact_pii: bool = False) -> str:
 def home_surface_note(context: Any, history: Iterable[Any], *, redact_pii: bool = False) -> str:
     """The current surface's own context lines (source, user, platform notes) as a one-turn note,
     or ``""`` when the previous input came from the same surface."""
-    from gateway.session_home_labels import turn_surface
-    surface = turn_surface(context.source)
-    if surface is None or surface[1] == _previous_surface(history):
+    surface = source_surface(context.source)
+    if surface is None or surface.id == _previous_surface(history):
         return ""
-    from gateway.session import _should_redact_pii, session_source_lines
-    lines = surface[2] if surface[2] is not None else session_source_lines(
-        context, redact_pii=_should_redact_pii(context.source.platform, redact_pii))
+    lines = app_context_lines(context.source)
+    if lines is None:
+        lines = session_source_lines(context, redact_pii=redact_pii)
     body = "\n".join(lines).strip()
     return f"{_NOTE_OPEN}\n{body}]" if body else ""
 

@@ -17,6 +17,7 @@ from gateway.session_persistence import authority_persistence
 from persistence.authority.admissions import GateRefusal
 from persistence.core.errors import AuthorityRefusal
 from session_rules.automation import automation_descriptor as _descriptor
+from gateway.session_home.trigger import restore_trigger, snapshot_home_trigger
 
 logger = logging.getLogger(__name__)
 
@@ -539,7 +540,6 @@ def snapshot_automation(authority, adapter, event, identity):
                     | _tick_metadata(event.metadata))
     entry = _owner(runner, event, authority)
     if 'home_trigger' in event.metadata:  # a trigger into the home session borrows no human input
-        from gateway.session_home_trigger import snapshot_home_trigger
         return snapshot_home_trigger(authority, adapter, event, identity, entry)
     from gateway.session_detached import detached_route_of
     if event.source.platform == Platform.LOCAL or detached_route_of(event.source):
@@ -717,7 +717,6 @@ def restore_local_automation(authority, ref, row):
     if descriptor.get('heartbeat'):
         event._heartbeat_session_id = descriptor['heartbeat']
     if 'home_trigger' in descriptor:
-        from gateway.session_home_trigger import restore_trigger
         restore_trigger(event, descriptor)
     return restore_origin(event, descriptor)
 

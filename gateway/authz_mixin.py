@@ -17,6 +17,7 @@ from typing import Optional
 from gateway.bot_loop_guard import BotLoopGuard
 from gateway.config import Platform
 from gateway.session import SessionSource
+from gateway.session_home.surface import delivers_to_app_viewers
 from gateway.session_identity import receiving_bridge_home
 from gateway.whatsapp_identity import (
     expand_whatsapp_aliases as _expand_whatsapp_auth_aliases,
@@ -443,12 +444,10 @@ class GatewayAuthorizationMixin:
         """
         if source is None:
             return None
-        from gateway.session_detached import detached_route_of
-        from gateway.session_home_app import app_surface_of
-        if detached_route_of(source) or app_surface_of(source):
+        if delivers_to_app_viewers(source):
             # A conversation its chat moved past, or an app's own input on the home session, answers
             # its app viewers only, through the local adapter's event-stream delivery
-            # (gateway/session_detached.py, gateway/session_home_app.py), never the chat.
+            # (gateway/session_detached.py, gateway/session_home/app.py), never the chat.
             from gateway.session_identity import identity_of
             identity = identity_of(source)
             profile = identity.runtime_profile if identity is not None else getattr(source, "profile", None)

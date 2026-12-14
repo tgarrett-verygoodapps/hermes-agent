@@ -30,8 +30,11 @@ from typing import Any, Optional
 
 from agent.message_labels import INPUT_SOURCE, surface_source
 from gateway.platforms.event import MessageType
-from gateway.session_home import is_home_key
+from gateway.session_home.settings import is_home_key
+from gateway.session_home.surface import messaging_surface_id
+from hermes_constants import get_hermes_home
 from hermes_dir_acl import make_user_dir
+from terminal_backends.credential_files import to_agent_visible_cache_path
 from utils import fsync_directory
 
 logger = logging.getLogger(__name__)
@@ -41,7 +44,6 @@ _VOICE_NOTE_ATTR = "_home_voice_note"
 
 def home_media_root() -> Path:
     """The active profile's durable store of home-session attachments."""
-    from hermes_constants import get_hermes_home
     return Path(get_hermes_home()) / "home-session" / "media"
 
 
@@ -84,7 +86,6 @@ def _store(path: Path, root: Path) -> Path:
 def _repoint(event: Any, old: str, new: str) -> None:
     """Swap *old* for *new* wherever the event already names it: a note an adapter baked into the
     text, or a busy voice note's transcript prepared before this turn (it carries the clip's path)."""
-    from terminal_backends.credential_files import to_agent_visible_cache_path
     for before, after in ((old, new), (to_agent_visible_cache_path(old), to_agent_visible_cache_path(new))):
         if event.text and before in event.text:
             event.text = event.text.replace(before, after)
@@ -110,6 +111,8 @@ def _store_media(event: Any) -> None:
 def _is_voice_note(event: Any) -> bool:
     """The input carries a clip the shared transcription treats as speech (an audio FILE or
     document is an attachment, never a voice note: ``_classify_inbound_media``)."""
+    # Function-local, as in run_inbound / run_inbound_transcription: gateway.run imports the inbound
+    # pipeline that imports this module.
     from gateway.run import _event_media_is_stt_input
     if getattr(event, "message_type", None) in {MessageType.AUDIO, MessageType.DOCUMENT}:
         return False
@@ -130,9 +133,8 @@ def home_input_metadata(event: Any) -> dict[str, Any]:
     when :func:`normalize_home_media` found one (``{}`` otherwise)."""
     if getattr(event, _VOICE_NOTE_ATTR, False) is not True:
         return {}
-    from gateway.session_home_labels import surface_id
     source = getattr(event, "source", None)
-    surface = surface_id(source)
+    surface = messaging_surface_id(source)
     if source is None or surface is None:
         return {}
     return {INPUT_SOURCE: surface_source(source.platform.value, surface, voice_note=True)}

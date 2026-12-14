@@ -8,7 +8,7 @@ this to my phone"). The choice is recorded as the turn's armed target with ``cho
 records where it went. A surface the agent cannot see is refused here with the ones it can.
 
 Lives in the ``home_session`` toolset, which the gateway folds in only for home-session turns
-(``gateway.session_home_target``), and is available only to a profile with ``home_session.enabled``:
+(``gateway.session_home.target``), and is available only to a profile with ``home_session.enabled``:
 with the switch off no session's ``tools[]`` changes. Dispatched inline (it needs the running agent);
 a registry dispatch has no turn to arm and refuses.
 """
@@ -21,9 +21,9 @@ from typing import Any
 from agent.message_labels import choose_response_target, visible_surfaces
 from hermes_cli.config import load_config_readonly
 from tools.registry import no_cache_check_fn, registry, tool_error
+from tools.toolsets import HOME_SESSION_TOOLSET
 
 TOOL_NAME = "set_response_target"
-TOOLSET = "home_session"
 
 
 @no_cache_check_fn
@@ -70,7 +70,7 @@ SET_RESPONSE_TARGET_SCHEMA = {
 
 
 registry.register(
-    name=TOOL_NAME, toolset=TOOLSET, schema=SET_RESPONSE_TARGET_SCHEMA,
+    name=TOOL_NAME, toolset=HOME_SESSION_TOOLSET, schema=SET_RESPONSE_TARGET_SCHEMA,
     handler=lambda args, **kw: set_response_target_tool(target=args.get("target", "")),
     check_fn=check_requirements, emoji="📮",
 )

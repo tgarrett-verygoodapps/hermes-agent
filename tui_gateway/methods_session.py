@@ -138,7 +138,7 @@ def _auto_resume_denied_source(row: dict) -> bool:
     return _denied_source(row) or (row.get("source") or "").strip().lower() == "unknown"
 
 
-def _listing_rows(persistence, limit: int, **kwargs) -> list:
+def listing_rows(persistence, limit: int, **kwargs) -> list:
     """Human-facing listing rows (most recent first), deny-list applied; scanned through ``open_long_read``."""
     from persistence.conversation.sessions import SessionOrder, SessionQuery, SessionWindow
     from persistence_assembly import open_long_read
@@ -453,7 +453,7 @@ def _(rid, params: dict, persistence) -> dict:
 
         # ``sessions.show_subagents`` (the store's own profile config) re-admits delegate runs (#97202).
         include_subagents = show_subagent_sessions(persistence.scope.profile_dir)
-        rows = _listing_rows(persistence, max(limit * 2, 200), include_hidden=_flag(params, "include_hidden"),
+        rows = listing_rows(persistence, max(limit * 2, 200), include_hidden=_flag(params, "include_hidden"),
                              include_subagents=include_subagents)[:limit]
         # No live_message_count here on purpose: the bulk listing serves rows whose open
         # paths never demand history (expectHistory defaults false); the count is a
@@ -471,7 +471,7 @@ def _(rid, params: dict) -> dict:
         try:
             from tui_gateway.home_session_open import home_rows  # the apps open the home session by default
             # Then a generous over-fetch: many denied rows must not yield a false "none".
-            rows = ([*home_rows(persistence, _listing_rows), *(row for row in _listing_rows(persistence, 200)
+            rows = ([*home_rows(persistence, listing_rows), *(row for row in listing_rows(persistence, 200)
                      if not _auto_resume_denied_source(row))] if persistence is not None else [])
             for row in rows[:1]:
                 return _ok(rid, {"session_id": row.get("id"), "title": row.get("title") or "",

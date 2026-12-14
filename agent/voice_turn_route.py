@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 
 from agent.route_verdicts import ROUTE_VERDICT_FIELDS
 from session_rules.turns import VOICE_ASIDE_DISPLAY_METADATA_KEY
+from agent.message_labels import stamp_staged_sources
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,6 @@ def spoken_steer_row(agent: Any, steer_text: str) -> dict[str, Any]:
         row["api_content"] = format_steer_marker(framed_steer_text(parts)).lstrip()
     if spoken_mode(mode for _, mode in parts):
         row["display_metadata"] = {VOICE_ASIDE_DISPLAY_METADATA_KEY: True}
-    from agent.message_labels import stamp_staged_sources
     return stamp_staged_sources(agent, row)  # where the joined inputs came from (a labelled turn)
 
 
@@ -184,7 +184,6 @@ def flag_spoken_redirect(agent: Any, row: dict[str, Any]) -> dict[str, Any]:
     every joined correction was said aloud. A live voice restates the change itself: no note is added."""
     if spoken_mode(vars(agent).get("_redirect_last_drain_voices") or [None]):
         row["display_metadata"] = {VOICE_ASIDE_DISPLAY_METADATA_KEY: True}
-    from agent.message_labels import stamp_staged_sources
     return stamp_staged_sources(agent, row)  # where the joined correction came from (a labelled turn)
 
 

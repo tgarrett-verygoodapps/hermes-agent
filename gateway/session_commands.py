@@ -12,6 +12,7 @@ import shlex
 
 from gateway.session_cron_commands import cron_read
 from persistence.core.errors import AuthorityRefusal
+from gateway.session_home.commands import command_handler, home_command
 
 logger = logging.getLogger(__name__)
 
@@ -482,9 +483,8 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     definition = resolve_command(name)
     canonical = definition.name if definition else name
     verdict = command_verdict(canonical, arg) if definition else None
-    from gateway.session_home_commands import home_command
     # The home session: the app's command runs the messaging handler, as typed on a DM.
-    home_source, verdict = home_command(connection, ref, definition, canonical, verdict)
+    home_source, verdict = home_command(connection, ref, definition, verdict)
 
     fired = []
 
@@ -561,7 +561,6 @@ async def execute_command(connection, ref, params, *, dispatch=False):
                 from gateway.session_setting_commands import commit_reasoning_command
                 await commit_reasoning_command(authority, actor, ref,
                                                *GatewayConfigLoadersMixin._parse_reasoning_command_args(arg))
-            from gateway.session_home_commands import command_handler
             output = await command_handler(runner, canonical)(event)
     if canonical in _APPROVAL_COMMANDS:
         # Settle the answered prompt for every viewer now (`approval.settled`), as approval.respond does.

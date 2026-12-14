@@ -22,6 +22,7 @@ from agent.turn_empty_response import (
 from agent.turn_stop_gates import apply_stop_gates
 from agent.turn_truncation import partial_result, repetition_copy
 from session_rules.turns import _MERGED_PRIOR_CONTEXT_HEADER, classify_summary_content
+from agent.message_labels import stamp_response_target, strip_armed_echo
 
 _REPETITION_STOPPED = repetition_copy(
     "before delivery",
@@ -435,7 +436,6 @@ def finish_text_response(
             agent, final_response, turn_id=getattr(agent, "_current_turn_id", "") or "", logger=logger,
         )
     # A labelled (home-session) turn never sends a source / target label the model copied from history.
-    from agent.message_labels import strip_armed_echo
     final_response, _transformed = strip_armed_echo(agent, final_response, _transformed)
     if _transformed:
         if _promoted:
@@ -443,7 +443,6 @@ def finish_text_response(
         else:
             final_msg["content"] = final_response
     publish_held_final_row(agent, final_msg, final_response, _joined)
-    from agent.message_labels import stamp_response_target
     stamp_response_target(agent, final_msg)
 
     append_message(messages, final_msg)

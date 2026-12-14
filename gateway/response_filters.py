@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any, Optional
+from gateway.session_home.media import home_input_metadata
+from gateway.session_home.trigger import trigger_input_metadata
 
 # Exact whole-response markers meaning "the agent intentionally chose not to
 # reply". Keep small and explicit; arbitrary empty output remains an
@@ -327,11 +329,9 @@ def _producer_card(event: Any) -> dict:
 def display_metadata_for_event(event: Any) -> dict:
     """``{"display_text": ...}`` for an internal event whose producer named an async-result card, plus the
     ``title_preview`` (titler-only) a canonical admission committed for this exact event, plus a
-    home-session voice note's source (``session_home_media.home_input_metadata``) or a trigger's
-    (``session_home_trigger.trigger_input_metadata``)."""
+    home-session voice note's source (``session_home.media.home_input_metadata``) or a trigger's
+    (``session_home.trigger.trigger_input_metadata``)."""
     from gateway.session_display import admission_display
-    from gateway.session_home_media import home_input_metadata
-    from gateway.session_home_trigger import trigger_input_metadata
     preview = admission_display(event).get("title_preview")
     return {**_producer_card(event), **({"title_preview": preview} if preview else {}), **home_input_metadata(event),
             **trigger_input_metadata(event)}

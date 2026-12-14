@@ -18,6 +18,7 @@ from pathlib import Path
 import sys
 import threading
 import uuid
+from gateway.session_home.profile import register_authority
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,6 @@ async def _build_profile_authority(runner, name, home, *, register):
             registry.remove(home)
             raise
         authority.store_reference = reference
-        from gateway.session_home import register_authority
         register_authority(runner, name, authority)  # before any adapter derives a key for it
     registry.replace(home, authority)
     return authority

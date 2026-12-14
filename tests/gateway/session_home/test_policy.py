@@ -1,4 +1,4 @@
-"""The response-target policy of the home session (verygoodapps/hermes-dev#5): where a response goes.
+"""The response-target policy of the home session: where a response goes.
 
 Pure function, seam 2: given the turn's inputs (each with its source), the surfaces the principal has
 used (when they last sent an input, whether they can take a message now and unprompted), the home
@@ -13,20 +13,21 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from agent.message_labels import silent_target, surface_source, surface_target, target_label, trigger_source
-from gateway.session_home_policy import Surface, TargetInputs, response_target
+from gateway.session_home.policy import SurfaceState, TargetInputs, response_target
+from gateway.session_home.surface import Surface
 
 TG, DC, APP, HOME = "telegram:111", "discord:555", "desktop:hermes-desktop", "telegram:999"
 NOW = 1_000_000.0
 
 
-def _surfaces(*down: str) -> dict[str, Surface]:
+def _surfaces(*down: str) -> dict[str, SurfaceState]:
     """Every test surface, all able to take a message except those in *down*."""
-    return {surface: Surface(platform=surface.split(":", 1)[0], reachable=surface not in down,
+    return {surface: SurfaceState(platform=surface.split(":", 1)[0], reachable=surface not in down,
                              unprompted=not surface.startswith("desktop"), last_input_at=NOW - 60)
             for surface in (TG, DC, APP, HOME)}
 
 
-def _inputs(*sources: dict, down: tuple[str, ...] = (), home: tuple[str, str] | None = ("telegram", HOME),
+def _inputs(*sources: dict, down: tuple[str, ...] = (), home: Surface | None = Surface("telegram", HOME),
             agent: dict | None = None) -> TargetInputs:
     return TargetInputs(inputs=sources, surfaces=_surfaces(*down), home_channel=home, agent_target=agent, now=NOW)
 
@@ -77,7 +78,7 @@ def test_a_target_the_agent_chose_wins_over_the_surface_rules() -> None:
 
 
 def test_a_target_the_agent_chose_that_cannot_receive_falls_back_to_the_surface_rules() -> None:
-    """verygoodapps/hermes-dev#8: a surface that can't take the reply now, or one the gateway doesn't know,
+    """A surface that can't take the reply now, or one the gateway doesn't know,
     is not where the reply goes; the policy answers as if the agent had chosen nothing."""
     asked = surface_source("telegram", TG)
     down = response_target(_inputs(asked, down=(DC,), agent=surface_target("discord", DC, chosen_by="agent")))
@@ -86,7 +87,7 @@ def test_a_target_the_agent_chose_that_cannot_receive_falls_back_to_the_surface_
     assert unknown == surface_target("telegram", TG)
     # On a trigger's turn the unprompted rules take over (the most recently active surface).
     on_trigger = response_target(TargetInputs(inputs=(trigger_source("cron", "cron:job"),), surfaces=_surfaces(DC),
-                                              home_channel=("telegram", HOME), now=NOW,
+                                              home_channel=Surface("telegram", HOME), now=NOW,
                                               agent_target=surface_target("discord", DC, chosen_by="agent")))
     assert on_trigger == surface_target("telegram", TG)
 
@@ -97,14 +98,14 @@ CRON = trigger_source("cron", "cron:email-check")
 WINDOW = 30 * 60
 
 
-def _trigger(surfaces: dict[str, Surface], *, home: tuple[str, str] | None = ("telegram", HOME),
+def _trigger(surfaces: dict[str, SurfaceState], *, home: Surface | None = Surface("telegram", HOME),
              silent: bool = False, window: float = WINDOW) -> TargetInputs:
     return TargetInputs(inputs=(CRON,), surfaces=surfaces, home_channel=home, now=NOW, silent=silent,
                         active_window_s=window)
 
 
-def _seen(platform: str, minutes_ago: float, *, reachable: bool = True, unprompted: bool = True) -> Surface:
-    return Surface(platform=platform, reachable=reachable, unprompted=unprompted, last_input_at=NOW - minutes_ago * 60)
+def _seen(platform: str, minutes_ago: float, *, reachable: bool = True, unprompted: bool = True) -> SurfaceState:
+    return SurfaceState(platform=platform, reachable=reachable, unprompted=unprompted, last_input_at=NOW - minutes_ago * 60)
 
 
 def test_a_trigger_output_goes_to_the_most_recently_active_surface() -> None:
@@ -168,9 +169,9 @@ def _source(draw: st.DrawFn) -> dict:
 @st.composite
 def _facts(draw: st.DrawFn, agent: st.SearchStrategy) -> TargetInputs:
     surfaces = draw(st.dictionaries(_SURFACE_IDS, st.builds(
-        Surface, platform=st.sampled_from(("telegram", "discord", "desktop")), reachable=st.booleans(),
+        SurfaceState, platform=st.sampled_from(("telegram", "discord", "desktop")), reachable=st.booleans(),
         unprompted=st.booleans(), last_input_at=st.none() | st.floats(0, NOW))))
-    home = draw(st.none() | _SURFACE_IDS.map(lambda s: (s.split(":", 1)[0], s)))
+    home = draw(st.none() | _SURFACE_IDS.map(lambda s: Surface(s.split(":", 1)[0], s)))
     return TargetInputs(inputs=tuple(draw(st.lists(_source(), max_size=4))), surfaces=surfaces, home_channel=home,
                         agent_target=draw(agent), now=NOW, silent=draw(st.booleans()),
                         active_window_s=draw(st.floats(0, 4 * WINDOW)))
@@ -198,7 +199,7 @@ def _anything_reachable(facts: TargetInputs) -> bool:
     if not _principal_turn(facts):
         return True
     latest = [s["surface"] for s in facts.inputs if s["kind"] == "surface"][-1]
-    candidates = [latest] + ([facts.home_channel[1]] if facts.home_channel else [])
+    candidates = [latest] + ([facts.home_channel.id] if facts.home_channel else [])
     return any(facts.surfaces.get(s) is not None and facts.surfaces[s].reachable for s in candidates)
 
 
@@ -216,7 +217,7 @@ def test_a_trigger_output_only_ever_goes_to_an_active_surface_or_the_home_channe
     known = facts.surfaces[target["surface"]]
     active = (known.unprompted and known.last_input_at is not None
               and facts.now - known.last_input_at <= facts.active_window_s)
-    assert active or (facts.home_channel is not None and target["surface"] == facts.home_channel[1]), target
+    assert active or (facts.home_channel is not None and target["surface"] == facts.home_channel.id), target
 
 
 def _can_receive(facts: TargetInputs, target: dict) -> bool:

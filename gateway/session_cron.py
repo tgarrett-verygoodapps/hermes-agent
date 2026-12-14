@@ -16,6 +16,7 @@ from gateway.session_persistence import authority_persistence
 from persistence.authority.bindings import cron_request_id
 from persistence.authority.vocabulary import CRON_PRINCIPAL_ID
 from persistence.core.errors import AuthorityRefusal
+from gateway.session_home.cron import cron_trigger_fire, recover_cron_trigger, trigger_status
 
 _execution: ContextVar[tuple | None] = ContextVar('cron_owner_execution', default=None)
 _owners = {}
@@ -181,7 +182,6 @@ async def operation(authority, name, params, actor=None):
         from gateway.owner_identity import same_owner
         row = next((r for r in rows if r.request_id == request_id and same_owner(r.principal_id, actor.subject)), None)
         if row is None:
-            from gateway.session_home_trigger import recover_cron_trigger
             return await recover_cron_trigger(authority, params, request_id) or {'status': 'missing', 'result': None}
         state = await operation(authority, 'status', {'session_id': sid, 'admission_id': row.admission_id}, actor)
         from gateway.session_local_recovery import restore_local_session
@@ -198,7 +198,6 @@ async def operation(authority, name, params, actor=None):
         return state
     if name == 'submit':
         authority._require_admission_open()
-        from gateway.session_home_trigger import cron_trigger_fire
         receipt = await cron_trigger_fire(authority, params)
         if receipt is not None:  # a home-session trigger: queued into the home session, no session of its own
             return receipt
@@ -225,7 +224,6 @@ async def operation(authority, name, params, actor=None):
     if set(params) != {'session_id', 'admission_id'} or name not in {'status', 'cancel'}:
         raise AuthorityRefusal('invalid_params')
     if name == 'status':
-        from gateway.session_home_trigger import trigger_status
         queued = await asyncio.to_thread(trigger_status, authority, params)
         if queued is not None:
             return queued

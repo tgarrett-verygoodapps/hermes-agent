@@ -17,6 +17,7 @@ from gateway.session_llm_oneshot import DeferredReply
 from gateway.session_persistence import authority_persistence
 from hermes_constants import profile_name_for_home
 from persistence.core.errors import STORE_FAILURES, AuthorityRefusal, PersistenceError
+from gateway.session_home.app import follow_home
 
 logger = logging.getLogger(__name__)
 
@@ -923,7 +924,6 @@ class AuthorityConnection:
         if self._voice_stop_replay(ref, params) or await self._typed_voice_stop(ref, params):
             self._record_voice_stop(ref, params)
             return {'voice_stopped': True}
-        from gateway.session_home_app import follow_home
         ref = await follow_home(self, ref)  # an earlier home session's view: the input goes home
         submission = self.submission(ref, params)  # an attached viewer's well-formed input only
         explicit_attachments = 'attachments' in params

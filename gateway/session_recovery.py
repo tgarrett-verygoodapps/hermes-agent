@@ -15,6 +15,7 @@ from gateway.session_lifecycle import CHAT_ADOPTED_MARKER, is_delegate_child_row
 from gateway.session_persistence import OWNER_HAND_BACK_RESET
 from gateway.session_routing_state import SessionStoreHost
 from typing import TYPE_CHECKING, Any, Dict, Optional
+from gateway.session_home.history import record
 
 if TYPE_CHECKING:
     from gateway.session import SessionEntry, SessionSource
@@ -491,7 +492,6 @@ class SessionRecoveryMixin(SessionStoreHost):
         if listener is not None and entry is not None:
             listener(session_key, entry.session_id, entry.origin)
         if entry is not None:
-            from gateway.session_home_history import record
             record(self, session_key, entry.session_id)  # a home key: /resume lists it from now on
 
     def _row_settled(self, session_id: str) -> None:

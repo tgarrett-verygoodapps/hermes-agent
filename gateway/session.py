@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Any
 from .config import Platform, GatewayConfig, HomeChannel
 from .whatsapp_identity import canonical_whatsapp_identifier
 from gateway.session_detached import detached_route_of
-from gateway.session_home import home_route_of
+from gateway.session_home.routing import home_route_of
 from gateway.session_identity import receiving_bridge_home, transport_profile_of
 from gateway.session_persistence import SessionPersistenceMixin, _DB_UNPINNED
 from gateway.session_prompt_pin import SessionPromptPinMixin, sanitize_prompt_pin
@@ -113,7 +113,7 @@ class SessionSource:
     # the chat's current conversation, and delivery goes nowhere.
     detached_route: Optional[str] = field(default=None, repr=False, compare=False)
     # Wire-INVISIBLE: the app client surface (``desktop:<client name>``) a home-session input came
-    # from (gateway/session_home_app.py). The chat fields stay the home session's, so it keys home;
+    # from (gateway/session_home/app.py). The chat fields stay the home session's, so it keys home;
     # delivery goes to the app viewers, never the chat.
     app_surface: Optional[str] = field(default=None, repr=False, compare=False)
 
@@ -427,8 +427,9 @@ def session_context_header() -> list[str]:
 
 def session_source_lines(context: SessionContext, *, redact_pii: bool) -> list[str]:
     """What the session context says about the chat a message came from: source, topic, room,
-    user and platform notes. *redact_pii* is already resolved for the source's platform."""
+    user and platform notes. *redact_pii* is the configured switch (resolved here per platform)."""
     src = context.source
+    redact_pii = _should_redact_pii(src.platform, redact_pii)
 
     def _chat_label(chat_id: str) -> str:
         return _context_chat_label(chat_id, redact_pii)
@@ -791,7 +792,7 @@ def build_session_key(
     if detached := detached_route_of(source):
         return detached
     if home := home_route_of(source, _session_key_namespace(profile)):
-        return home  # the principal's DM, with the profile's home session on (gateway/session_home.py)
+        return home  # the principal's DM, with the profile's home session on (gateway/session_home/)
     is_dm = source.chat_type == "dm"
     chat_id = source.chat_id
     if is_dm and source.platform == Platform.WHATSAPP:

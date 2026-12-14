@@ -32,6 +32,8 @@ from hermes_cli.config import cfg_get
 from hermes_cli.plugins_dispatch import stream_held
 from terminal_backends.terminal_scope import bind_terminal_task
 from utils import is_truthy_value
+from gateway.session_home.labels import arm_turn_labels
+from gateway.session_home.surface import agent_platform
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
     from gateway.run import GatewayRunner
@@ -1198,7 +1200,6 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 # Internal self-injected turn: type the persisted user row so UIs render it as a
                 # timeline notice, not a user bubble (stripped from provider payloads downstream).
                 kwargs["persist_user_display_kind"] = ctx.persist_user_display_kind
-            from gateway.session_home_labels import arm_turn_labels
             # A home-session turn records its input's source and arms its response target.
             user_display_metadata = arm_turn_labels(agent, ctx.session_key, ctx.source, ctx.persist_user_display_metadata)
             if user_display_metadata:
@@ -1492,7 +1493,6 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             from approval.yolo import apply_launch_yolo
             apply_launch_yolo(ctx.session_key)
         platform_key = policy.platform if policy else ("cli" if ctx.source.platform == Platform.LOCAL else ctx.source.platform.value)
-        from gateway.session_home_app import agent_platform
         platform_key = agent_platform(ctx.source, platform_key)  # an app's input on the home session
         combined_ephemeral = self._combined_ephemeral_prompt()
         if policy and policy.skills_prompt:

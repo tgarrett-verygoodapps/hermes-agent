@@ -1,19 +1,20 @@
 """Which sessions have been the home session: what ``/resume`` lists on the home session.
 
-The home pointer is the routing entry of the profile's home key (gateway/session_home.py). Every
-time that entry comes to name a session (its first principal DM, ``/new``, ``/resume``, a restart
-restoring it) the session store announces the route (``SessionStore._announce_route``), and
-:func:`record` keeps the conversation in the profile's ``state_meta`` as
-``home_session:history:<root>`` -> when it last became home. ``<root>`` is the root of the
-session's compression lineage, so a compacted home session stays one entry and the listing projects
-it to its tip. Per-surface sessions, trigger runs and the apps' own sessions are never routed by the
-home key, so they never appear.
+The home pointer is the routing entry of the profile's home key. Every time that entry comes to
+name a session (its first principal DM, ``/new``, ``/resume``, a restart restoring it) the session
+store announces the route (``SessionStore._announce_route``), and :func:`record` keeps the
+conversation in the profile's ``state_meta`` as ``home_session:history:<root>`` -> when it last
+became home. ``<root>`` is the root of the session's compression lineage, so a compacted home
+session stays one entry and the listing projects it to its tip. Per-surface sessions, trigger runs
+and the apps' own sessions are never routed by the home key, so they never appear.
 """
 from __future__ import annotations
 
 import logging
 import time
 from typing import Any
+
+from gateway.session_home.settings import is_home_key
 
 logger = logging.getLogger(__name__)
 
@@ -29,14 +30,13 @@ def root_of(persistence: Any, session_id: str) -> str:
 def record(store: Any, session_key: str, session_id: str) -> None:
     """*session_id* is now the home session of *session_key*'s profile (a no-op for any other key).
     Best effort: a failed write leaves the pointer moved and only the listing short of it."""
-    from gateway.session_home import is_home_key
     if not session_id or not is_home_key(session_key):
         return
     try:
         persistence = store._persistence_for_key(session_key)
         if persistence is not None:
             persistence.state_meta.set(_PREFIX + root_of(persistence, session_id), f'{time.time():.6f}')
-    except Exception:
+    except Exception:  # health: allow BLE001 -- bookkeeping only: the pointer already moved
         logger.warning('could not record %s as the home session of %s', session_id, session_key, exc_info=True)
 
 

@@ -29,6 +29,8 @@ from hermes_cli.config import cfg_get
 from hermes_cli.config_effective import load_user_config_effective
 from tools.user_device.descriptor import device_fingerprint, user_device_build_scope
 from utils import is_truthy_value
+from gateway.session_home.prompt import align_home_agent, home_agent_identity
+from gateway.session_home.target import home_turn_toolsets
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
     from gateway.run import GatewayRunner
@@ -191,7 +193,6 @@ class GatewaySessionAgentMixin:
         from gateway.session_policy import policy_for_source
         from gateway.session_worker_construct import session_prefill
         policy = policy_for_source(runner, src)
-        from gateway.session_home_prompt import home_agent_identity
         user_id, user_id_alt = home_agent_identity(ctx.session_key, src)  # the principal on the home session
         agent = ctx.AIAgent(
             model=turn_route["model"], **turn_route["runtime"], **_checkpoint_agent_kwargs(ctx.user_config),
@@ -234,7 +235,6 @@ class GatewaySessionAgentMixin:
         ctx = self._ctx
         runner = self._runner
         skip_context_files = self._skip_context_files(platform_key)
-        from gateway.session_home_target import home_turn_toolsets
         ctx.enabled_toolsets = home_turn_toolsets(ctx.session_key, ctx.enabled_toolsets)  # + home_session
         # The session's user computer (gateway/user_device_bridge.py): its tools and prompt block are
         # built into the agent, so turning it on/off or another device attaching rebuilds it.
@@ -242,7 +242,6 @@ class GatewaySessionAgentMixin:
         cache_keys = runner._extract_cache_busting_config(ctx.user_config)
         if device:
             cache_keys = {**cache_keys, "user_device.fingerprint": device_fingerprint(device)}
-        from gateway.session_home_prompt import align_home_agent, home_agent_identity
         user_id, user_id_alt = home_agent_identity(ctx.session_key, ctx.source)
         sig = runner._agent_config_signature(
             turn_route["model"], turn_route["runtime"], ctx.enabled_toolsets, combined_ephemeral,

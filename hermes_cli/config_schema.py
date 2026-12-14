@@ -451,7 +451,7 @@ class AttachmentsSection(SectionSchema):
 
 class HomeSessionSection(SectionSchema):
     """``home_session``: one conversation per profile that the principal's DMs on every messaging
-    platform land in (``gateway/session_home.py``). Read once per profile when its gateway starts."""
+    platform land in (``gateway/session_home/``). Read once per profile when its gateway starts."""
 
     SECTION_PATH = ("home_session",)
     FIELDS = (
@@ -485,7 +485,8 @@ class HomeSessionSection(SectionSchema):
             "cron_jobs",
             [],
             FieldKind.LIST,
-            hint="Set home_session.cron_jobs to a list of scheduled job names or ids whose runs join the home session.",
+            hint="Set home_session.cron_jobs to a list of scheduled job ids (or unique job names) whose runs "
+                 "join the home session.",
         ),
         FieldSpec(
             "webhook_routes",
@@ -496,11 +497,11 @@ class HomeSessionSection(SectionSchema):
         ),
     )
     enabled: bool
-    principals: Mapping[str, Any]
+    principals: Mapping[str, str | int]  # a YAML user id may be read as an int
     home_channel: str
     active_window_minutes: int
-    cron_jobs: list
-    webhook_routes: list
+    cron_jobs: list[str]
+    webhook_routes: list[str]
 
 
 def validate_registered_sections(config: Mapping[str, Any]) -> list[ConfigIssue]:

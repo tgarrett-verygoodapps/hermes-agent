@@ -6,6 +6,7 @@ from gateway.session_persistence import authority_persistence
 from gateway.session_producer_lifecycle import drop_producer_turn
 from persistence.core.errors import STORE_FAILURES, AuthorityRefusal
 from storage_errors import is_disk_full_error
+from gateway.session_home.delivery import deliver_reply, drop_reply
 
 logger = logging.getLogger(__name__)
 
@@ -411,7 +412,6 @@ async def settle_and_deliver(authority, live, ref, row, response, outcome):
             reset = authority.deferred_resets.pop(live.route, None)
         await authority._run_deferred_reset(live.route, reset)
         from gateway.session_ingress import deliver_settled, fire_post_delivery
-        from gateway.session_home_delivery import deliver_reply
         # A home-session reply goes where the response-target policy says; its waiter sends nothing.
         home_sent = await deliver_reply(authority, admission_id, response)
         await deliver_settled(authority, admission_id)
@@ -419,7 +419,6 @@ async def settle_and_deliver(authority, live, ref, row, response, outcome):
         await authority._resolve_settled_waiter(admission_id, None if home_sent else response)
         return True
     finally:
-        from gateway.session_home_delivery import drop_reply
         drop_reply(authority, admission_id)  # not owed once the turn did not settle
         # A resolution that raced this drain handed its collection here (``_resolved_unknown``):
         # honour it on every exit, settled or not.

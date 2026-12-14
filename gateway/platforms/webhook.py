@@ -50,6 +50,7 @@ from gateway.response_filters import is_autonomous_silence_response
 from gateway.session_context import mask_session_context
 from gateway.webhook_targets import is_dispatchable_target, is_known_platform as _is_known_platform
 from persistence import AuthorityRefusal
+from gateway.session_home.webhook import admit_webhook_trigger
 
 logger = logging.getLogger(__name__)
 
@@ -930,7 +931,6 @@ class WebhookAdapter(BasePlatformAdapter):
     async def _admit_home_trigger(self, prompt: str, delivery_id: str, *, route_name: str, profile):
         """``"accepted"`` / ``"duplicate"`` once the delivery is queued into the home session, None when
         that admission failed, False when the route is not a home-session trigger."""
-        from gateway.session_home_trigger import admit_webhook_trigger
         try:
             outcome = await admit_webhook_trigger(self, self._admission_source(route_name, profile, delivery_id),
                                                   prompt, route_name, delivery_id)

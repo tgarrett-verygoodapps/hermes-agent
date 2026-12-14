@@ -7,8 +7,14 @@ docs of config.yaml.
 from typing import Any
 from hermes_cli.config_defaults_auxiliary import _aux
 from hermes_cli.config_defaults_voice import VOICE_DEFAULTS
-from hermes_cli.config_schema import (AttachmentsSection, DatabaseSection, FallbackSection, HomeSessionSection,
-                                       RuntimeSection, SessionSection)
+from hermes_cli.config_schema import (
+    AttachmentsSection,
+    DatabaseSection,
+    FallbackSection,
+    HomeSessionSection,
+    RuntimeSection,
+    SessionSection,
+)
 
 #: Image every container terminal backend (docker/modal/daytona, the singularity plugin) uses unless the
 #: user pins one. LEGACY_SANDBOX_IMAGES are the plain defaults that preceded the desktop stack
@@ -43,18 +49,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 0/null disables.
     "max_live_sessions": 16,
     "session": SessionSection.defaults(),
-    # Where the TUI/desktop gateway stages session file attachments (uploads, pasted
-    # text). "hermes-home" (default) keeps <profile home>/attachments — the dir
-    # container backends bind-mount, so @file: refs resolve in the sandbox (#76577).
-    # "workspace" opts into <session workspace>/.hermes/attachments: staging lands
-    # inside the allowed ref root, so the same profile's agent can always read its
-    # own attachments back (#110662). Read per profile from that profile's config;
-    # a remote (ssh) workspace keeps the profile home dir either way.
+    # Where the TUI/desktop gateway stages session file attachments (uploads, pasted text). "hermes-home"
+    # (default) keeps <profile home>/attachments, the dir container backends bind-mount, so @file: refs resolve in
+    # the sandbox (#76577); "workspace" opts into <session workspace>/.hermes/attachments, inside the allowed ref
+    # root, so the agent can read its own attachments back (#110662). Per profile; ssh keeps the profile home dir.
     "attachments": AttachmentsSection.defaults(),
-    # One home session per profile (off; read at gateway start): the principal's DMs (principals: platform ->
-    # user id) and the apps share one conversation, replies go back where asked; /sethome, /voice and /mute stay
-    # on their chat. cron_jobs / webhook_routes: job names/ids and webhook route names run inside it as triggers,
-    # output going to the surface used last within active_window_minutes, else home channel, or none on [SILENT].
+    # One home session per profile, off by default (user-guide/sessions.mdx). Never opt a third-party webhook route in.
     "home_session": HomeSessionSection.defaults(),
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int

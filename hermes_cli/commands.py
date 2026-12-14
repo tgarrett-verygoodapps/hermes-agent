@@ -74,6 +74,9 @@ class CommandDef:
     # relevant review actions with CLI-hub mutations (e.g. /skills install),
     # so offering the command doesn't widen the whole family.
     desktop_subcommands: tuple[str, ...] | None = None
+    # Sets the state of the chat it is typed in (keyed by the chat, not the session): on the home
+    # session it stays on that surface instead of acting on the shared conversation.
+    surface_scoped: bool = False
 
     def describe(self) -> str:
         """Localized description (``slash.<name>.description``); ``description`` is the English source."""
@@ -174,7 +177,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
     CommandDef("profile", "Show active profile name and home directory", "Info",
                busy_policy="dispatch", execute="profile"),
     CommandDef("sethome", "Set this chat as the home channel", "Session",
-               gateway_only=True, desktop="messaging"),
+               gateway_only=True, desktop="messaging", surface_scoped=True),
     CommandDef("resume", "Browse previous sessions or resume one", "Session",
                args_hint="[name|id|number | all | full | search <query>]", argument_mode="mixed"),
 
@@ -207,7 +210,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
                busy_policy="dispatch", desktop="terminal"),
     CommandDef("mute", "Silence this chat (no replies) until you send /mute again",
                "Session", gateway_only=True, args_hint="[duration]",
-               busy_policy="dispatch", desktop="messaging"),
+               busy_policy="dispatch", desktop="messaging", surface_scoped=True),
     CommandDef("yolo", "Toggle YOLO mode (skip all dangerous command approvals)",
                "Configuration", busy_policy="dispatch"),
     CommandDef("approvals", "Show or set the persistent dangerous-command approval mode",
@@ -224,7 +227,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
                cli_only=True, args_hint="[name]", argument_mode="options"),
     CommandDef("voice", "Toggle voice mode", "Configuration",
                args_hint="[on|off|tts|status]", subcommands=("on", "off", "tts", "status"),
-               desktop="composer-voice"),
+               desktop="composer-voice", surface_scoped=True),
     CommandDef("wake", "Toggle the 'Hey Hermes' wake word listener", "Configuration",
                cli_only=True, args_hint="[on|off|status]", subcommands=("on", "off", "status")),
     CommandDef("busy", "Control how messages behave while Hermes is working", "Configuration",

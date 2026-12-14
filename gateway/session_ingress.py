@@ -15,6 +15,8 @@ from gateway.session_persistence import authority_persistence
 from persistence.authority.vocabulary import ADMITTED_REQUEST_CONFLICT
 from persistence.core.errors import AuthorityRefusal
 from hermes_cli.profile_env import is_process_home
+from gateway.session_home.app import viewer_source
+from gateway.session_home.turn import close_turn, home_replies, open_turn
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +150,6 @@ async def _hand_over_turn_marker(authority, admission_id, event):
         adopter._hermes_run_generation = getattr(event, '_hermes_run_generation', None)
         _hand_back_delivery_choice(event, adopter)
         return
-    from gateway.session_home_delivery import home_replies
     if admission_id in authority.pending_deliveries or admission_id in home_replies(authority):
         # Released by ``deliver_settled`` (``deliver_reply`` for a home-session reply), also when
         # settlement failed and dropped the delivery.
@@ -339,8 +340,7 @@ async def execute_admission(authority, ref, row):
         event = restore_native(row['payload'], authority.runner)
     else:
         from gateway.session_ingress_media import restore_attachments
-        from gateway.session_home_app import viewer_source
-        # An app's own input on the home session runs as that app's surface (gateway/session_home_app.py).
+        # An app's own input on the home session runs as that app's surface (gateway/session_home/app.py).
         event = MessageEvent(text=row['payload']['text'], source=viewer_source(authority, live, row),
                              message_id=row['admission_id'], **restore_attachments(row['payload']))
         if 'local_automation_v1' in row['payload']:
@@ -380,7 +380,6 @@ async def execute_admission(authority, ref, row):
     captured = {}
     result_token = execution_result.set(captured)
     token = executing_admission.set(True)
-    from gateway.session_home_delivery import close_turn, open_turn
     home_token = open_turn(authority, live, ref)  # a home-session turn: its reply goes where the policy says
     # This drain, not the handler's unwind, releases the turn's crash marker (see below).
     event._turn_marker_handoff = True
@@ -417,7 +416,8 @@ async def execute_admission(authority, ref, row):
             authority.pending_results[row['admission_id']] = {
                 'result': result, 'usage': captured.get('usage', {}),
                 **({'session_usage': captured['session_usage']} if 'session_usage' in captured else {})}
-            planned = home_token is not None and await _plan_home_reply(authority, live, ref, row, event, home, captured, response)
+            planned = home_token is not None and await _plan_home_reply(
+                authority, live, ref, row['admission_id'], event, home, captured, response)
             if not is_api and response and not planned:
                 adapter = authority.runner._adapter_for_source(event.source)
                 if adapter is not None:
@@ -448,22 +448,13 @@ async def execute_admission(authority, ref, row):
         viewer_turn.reset(viewer_token)
 
 
-async def _plan_home_reply(authority, live, ref, row, event, home, captured, response):
-    """A home-session turn: record the principal's activity per surface, and when the turn ran (a
-    principal's input, or an unprompted one: a trigger, a background result, silent or not), hand its
-    reply to the drain's policy delivery
-    (``gateway/session_home_delivery.py``). True when the reply is planned there."""
-    from gateway.session_home_delivery import home_replies, plan_reply, record_activity
-    await record_activity(authority, ref, event)
-    if not ('result' in captured or 'terminal_result' in captured):
-        return False  # a command's answer or nothing: no turn ran, the reply goes out as before
-    if not response and not event.internal:
-        return False  # a principal's turn with nothing to send keeps the path it had
-    plan = plan_reply(authority, live, ref, event, home, response)
-    if plan is None:
-        return False
-    home_replies(authority)[row['admission_id']] = plan
-    return True
+async def _plan_home_reply(authority, live, ref, admission_id, event, home, captured, response):
+    """A home-session turn hands its reply to the drain's policy delivery (gateway/session_home/delivery.py);
+    True when the reply is planned there."""
+    # Function-local: gateway/session_home/delivery.py sends through this module (send_reply).
+    from gateway.session_home.delivery import SettledTurn, plan_home_reply
+    ran = 'result' in captured or 'terminal_result' in captured
+    return await plan_home_reply(SettledTurn(authority, live, ref, admission_id, event, home, ran, response))
 
 
 def _adapter_turn(adapter, event):
@@ -567,8 +558,7 @@ async def deliver_settled(authority, admission_id):
     adapter, event, session_key, response, home = delivery
     delivered = False
     try:
-        with await _execution_scope(authority, home), _adapter_turn(adapter, event):
-            delivered = await deliver_response(adapter, event, session_key, response)
+        delivered = await send_reply(authority, adapter, event, session_key, response, home)
     except Exception:
         logger.exception('Delivery of settled admission %s failed', admission_id)
     finally:
@@ -578,6 +568,13 @@ async def deliver_settled(authority, admission_id):
         await _release_turn_marker(authority, event)
         await close_producer_turn(
             authority, admission_id, ProcessingOutcome.SUCCESS if delivered else ProcessingOutcome.FAILURE)
+
+
+async def send_reply(authority, adapter, event, session_key, response, home):
+    """Send a turn's *response* through *adapter* to *event*'s chat, inside the turn's execution scope
+    (*home*) and the adapter's per-row scope; whether it was delivered (:func:`deliver_response`)."""
+    with await _execution_scope(authority, home), _adapter_turn(adapter, event):
+        return await deliver_response(adapter, event, session_key, response)
 
 
 async def deliver_response(adapter, event, session_key, response):

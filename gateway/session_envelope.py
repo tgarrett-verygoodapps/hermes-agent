@@ -17,6 +17,7 @@ from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
 from gateway.session_ingress_media import capture_native_media, restore_native_media
 from persistence.core.errors import AuthorityRefusal
+from gateway.session_home.routing import row_adapter
 
 logger = logging.getLogger(__name__)
 
@@ -397,7 +398,6 @@ async def check_native_route(runner, payload, session_id, available_source, adap
     entry = store.lookup_by_session_key(route)
     if entry is None or entry.session_id != session_id:
         raise AuthorityRefusal('admission_conflict')
-    from gateway.session_home import row_adapter
     adapter = row_adapter(runner, route, event.source, adapter)
     if adapter is None or runner._adapter_for_source(event.source) is not adapter:
         raise AuthorityRefusal('not_found')
