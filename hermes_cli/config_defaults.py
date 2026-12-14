@@ -53,8 +53,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "attachments": AttachmentsSection.defaults(),
     # One home session per profile (off; read at gateway start): the principal's DMs (principals: platform ->
     # user id) and the apps share one conversation, replies go back where asked; /sethome, /voice and /mute stay
-    # on their chat. cron_jobs: job names/ids that run inside it as triggers, their output going to the surface
-    # used last within active_window_minutes, else the home channel, or nowhere on [SILENT].
+    # on their chat. cron_jobs / webhook_routes: job names/ids and webhook route names run inside it as triggers,
+    # output going to the surface used last within active_window_minutes, else home channel, or none on [SILENT].
     "home_session": HomeSessionSection.defaults(),
     "agent": {
         # Turn cap. null = unlimited (default; caps caused silent mid-task truncation). Positive int

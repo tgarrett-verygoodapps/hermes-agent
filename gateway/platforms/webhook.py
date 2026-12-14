@@ -871,6 +871,11 @@ class WebhookAdapter(BasePlatformAdapter):
         """Record delivery info and admit the run through the durable producer (shared by the immediate
         and coalesced paths). ``"accepted"`` / ``"duplicate"``, or None when admission failed.
         *pre_upgrade_id* (``_pre_upgrade_delivery_id``) finds a receipt an earlier build committed."""
+        # A route the routed profile names in ``home_session.webhook_routes`` is a trigger: the delivery
+        # joins that profile's home session instead (its deliver/mirror options do not apply).
+        home = await self._admit_home_trigger(prompt, delivery_id, route_name=route_name, profile=profile)
+        if home is not False:
+            return home
         # (profile, route, delivery_id) in the session key → concurrent webhooks get independent runs.
         identity = _WebhookDeliveryIdentity.from_parts(profile, route_name, delivery_id)
         session_chat_id = identity.session_chat_id
@@ -921,6 +926,22 @@ class WebhookAdapter(BasePlatformAdapter):
         self._background_tasks.add(task)
         task.add_done_callback(self._background_tasks.discard)
         return "accepted"
+
+    async def _admit_home_trigger(self, prompt: str, delivery_id: str, *, route_name: str, profile):
+        """``"accepted"`` / ``"duplicate"`` once the delivery is queued into the home session, None when
+        that admission failed, False when the route is not a home-session trigger."""
+        from gateway.session_home_trigger import admit_webhook_trigger
+        try:
+            outcome = await admit_webhook_trigger(self, self._admission_source(route_name, profile, delivery_id),
+                                                  prompt, route_name, delivery_id)
+        except AuthorityRefusal as exc:
+            logger.error("[webhook] Home-session delivery %s on route %s refused (%s)%s", delivery_id, route_name,
+                         exc.reason, f": {exc.detail}" if exc.detail else "")
+            return None
+        except Exception:
+            logger.exception("[webhook] Home-session admission failed for %s", delivery_id)
+            return None
+        return False if outcome is None else outcome
 
     async def _finalize_delivery(self, event, authority, receipt):
         from dataclasses import asdict

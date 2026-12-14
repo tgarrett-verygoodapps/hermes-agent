@@ -12,6 +12,10 @@ done once the input is queued: the firer books it as a silent success and delive
 The home turn's output goes where the response-target policy's unprompted rules say
 (``gateway.session_home_delivery``).
 
+A webhook route is a trigger the same way, when ``home_session.webhook_routes`` names it: each delivery
+is admitted here (:func:`admit_webhook_trigger`) instead of getting a session of its own, and the
+route's ``deliver`` / ``mirror_to_session`` options do not apply to it.
+
 A trigger borrows no committed human input (a brand-new home session has none): its admission rides
 ``local_automation_v1`` on the home session's own source (:func:`snapshot_home_trigger`), and the home
 session is created when the first trigger finds none (:func:`home_source`).
@@ -100,9 +104,10 @@ def home_source(authority: Any, settings: Any, key: str) -> Any:
     return _synthesized_source(authority, settings)
 
 
-async def admit_trigger(authority: Any, text: str, record: Mapping[str, Any], request_id: str) -> Any:
+async def admit_trigger(authority: Any, text: str, record: Mapping[str, Any], request_id: str,
+                        replay: Any = None) -> Any:
     """Queue *text* into the profile's home session as an input from trigger *record*. Returns the
-    admission row (an existing one for a retried fire)."""
+    admission row (an existing one for a retried fire; *replay*, an ``AdmissionReplay``, says which)."""
     from gateway.platforms.event import MessageEvent, MessageType
     from gateway.session_detached import route_entry
     from persistence.core.errors import AuthorityRefusal
@@ -123,7 +128,8 @@ async def admit_trigger(authority: Any, text: str, record: Mapping[str, Any], re
                          allow_gateway_control=False, message_id=identity,
                          metadata={'gateway_session_key': key, 'gateway_session_id': entry.session_id,
                                    TRIGGER_METADATA: dict(record)})
-    return await authority.admit_automation(authority.runner._adapter_for_source(live.source), event, identity)
+    return await authority.admit_automation(authority.runner._adapter_for_source(live.source), event, identity,
+                                            replay=replay)
 
 
 def snapshot_home_trigger(authority: Any, adapter: Any, event: Any, identity: str, entry: Any) -> tuple:
@@ -300,3 +306,35 @@ async def recover_cron_trigger(authority: Any, params: Mapping[str, Any], reques
         job = get_job(params['job_id']) or _row_job(row)
     return {'status': 'terminal', 'result': _queued_result(job), 'job_flags': {}, 'progress_at': None,
             'job': job, 'session_id': row['target_session_id'], 'admission_id': row['admission_id']}
+
+
+# ── webhooks ───────────────────────────────────────────────────────────────────
+
+def webhook_trigger_name(route: str) -> str:
+    return 'webhook:' + route
+
+
+async def admit_webhook_trigger(adapter: Any, source: Any, prompt: str, route: str,
+                                delivery_id: str) -> Optional[str]:
+    """Queue one delivery of webhook *route* into its profile's home session when that profile opts the
+    route in: ``"accepted"`` / ``"duplicate"`` (a provider retry of a queued delivery), else None (not
+    a trigger: the delivery takes its ordinary path). *source* is the delivery's admission source;
+    routing it (``producer_scope``) names the profile, exactly as the ordinary admission would.
+    Refusals propagate (the caller answers a retryable error)."""
+    from gateway.session_home import webhook_route_opted_in
+    if not webhook_route_opted_in(route):
+        return None
+    from gateway.platforms.event import MessageEvent, MessageType
+    from gateway.platforms.webhook_ingress import producer_scope
+    from gateway.session_automation import AdmissionReplay
+    probe = MessageEvent(text=prompt, message_type=MessageType.TEXT, source=source, message_id=delivery_id,
+                         allow_gateway_control=False)
+    async with producer_scope(adapter, probe) as authority:
+        settings = settings_for_authority(authority)
+        if settings is None or route not in settings.webhook_routes:
+            return None
+        replay = AdmissionReplay()
+        name = webhook_trigger_name(route)
+        await admit_trigger(authority, prompt, trigger_source('webhook', name), f'{name}:{delivery_id}', replay)
+    logger.info("[webhook] delivery %s on route %s queued into the home session", delivery_id, route)
+    return 'duplicate' if replay.created is False else 'accepted'

@@ -308,6 +308,19 @@ home_session:
 - Results that arrive in the home session on their own (a background process finishing, a delegated task's result) are delivered by the same rule.
 - The first job run can start the home session before you have ever written to it.
 
+### Webhook routes as triggers
+
+A [webhook route](messaging/webhooks.mdx) can feed the home session the same way, so the agent handling an event knows what you already said about it. Opt each route in by its name:
+
+```yaml
+home_session:
+  webhook_routes: [github]     # default: [] (every delivery gets a session of its own)
+```
+
+- Each delivery of an opted-in route joins the home session's queue, labelled `[from trigger webhook:<route>]`, and waits for any turn in progress instead of interrupting or steering it. Its output follows the same rules as a scheduled job's: your most recently active surface, else the home channel, and nothing at all on `[SILENT]`.
+- The route's `prompt`, `skills`, filters and script still shape the input, but its `deliver`, `deliver_extra` and `mirror_to_session` options are not used. A provider's retry of a delivery that is already queued is answered `duplicate` and queued once.
+- The route belongs to the profile it is routed to (its `profile` key, or the `/p/<profile>/` URL): that profile's `home_session.webhook_routes` decides. Routes no profile names behave as before. `deliver_only` and `cron_job` routes never reach the agent this way, so the setting does not change them.
+
 ### Commands in the home session
 
 Slash commands typed on any surface act on the home session, so a DM and an app behave the same:

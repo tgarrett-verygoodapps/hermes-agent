@@ -370,6 +370,7 @@ By default a delivery is fire-and-forget: each webhook event runs in its own ses
 
 - The mirror is best-effort: it never fails the delivery, and it is skipped when the chat has no gateway session yet (nobody has talked to the agent there).
 - On a `/p/<profile>/` route it is written into that agent's session for the chat, never another agent's.
+- With the [home session](../sessions.mdx#webhook-routes-as-triggers) on, you can instead name the route in `home_session.webhook_routes`: its deliveries then run inside your home session, with everything you said on any surface, and their output follows the home session's trigger rules.
 - The mirrored text enters the chat's history as if you had sent it. On a [`deliver_only`](#direct-delivery-mode) route it is the raw rendered payload, so only enable it for sources whose content you trust to sit in your conversation (your own services, not a public issue tracker).
 
 ---
