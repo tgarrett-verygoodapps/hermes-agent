@@ -36,4 +36,5 @@ Modules (callers import from them; this facade exports nothing):
 - ``history``: which sessions have been the home session (``/resume``, the apps' default).
 - ``commands``: slash commands from app surfaces; ``/resume`` on the home session.
 - ``trigger``: admitting a one-way input into the home session; ``cron``, ``webhook``: its producers.
+- ``rotation``: queued triggers following the home session to a fresh one on ``/new``.
 """

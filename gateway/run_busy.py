@@ -27,6 +27,7 @@ from gateway.whatsapp_identity import canonical_whatsapp_identifier
 from types import SimpleNamespace
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 from gateway.session_home.folded import note_folded_input, stage_folded_input, withdraw_folded_input
+from gateway.session_home.rotation import requeue_triggers, take_queued_triggers
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
     from gateway.run import GatewayRunner
@@ -1428,12 +1429,16 @@ class GatewayBusySessionMixin:
         # into the same broken history); clear pending messages so the old text doesn't replay.
         from gateway.run import _INTERRUPT_REASON_RESET
         await _busy_accepted()
+        triggers = await take_queued_triggers(self, quick_key)  # home session: they follow it to the fresh one
         # Interrupt the agent first, then clear the adapter's pending queue so the stale "/reset" text
         # doesn't get re-processed as a user message after the interrupt completes. See #2170.
         await self._interrupt_and_clear_session(
             quick_key, source, interrupt_reason=_INTERRUPT_REASON_RESET, invalidation_reason="new_command",
         )
-        return await self._handle_reset_command(event)
+        try:
+            return await self._handle_reset_command(event)
+        finally:
+            await requeue_triggers(self, quick_key, triggers)
 
     async def _busy_queue_command(self, event: MessageEvent, quick_key: str, source):
         # Each /queue is its own full agent turn, run FIFO after the current run; never merged.
