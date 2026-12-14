@@ -1005,14 +1005,22 @@ class GatewayBusySessionMixin:
         self, running_agent, verb: str, text: str, session_key: str, *, event: Optional[MessageEvent] = None
     ) -> bool:
         """Call ``running_agent.<verb>(text)`` (steer/redirect); False + warning on failure."""
+        from gateway.session_home_delivery import stage_folded_input, withdraw_folded_input
+        staged = stage_folded_input(session_key, running_agent, event) if event else None
+        accepted = False
         try:
             call_text = self._steer_text_with_origin(text, event) if event else text
             if verb == "steer":
-                return self._steer_running_agent(running_agent, call_text)
-            return bool(getattr(running_agent, verb)(call_text))
+                accepted = self._steer_running_agent(running_agent, call_text)
+            else:
+                accepted = bool(getattr(running_agent, verb)(call_text))
+            return accepted
         except Exception as exc:
             logger.warning("Gateway %s failed for session %s: %s", verb, session_key, exc)
             return False
+        finally:
+            if not accepted:
+                withdraw_folded_input(running_agent, staged)
 
     def _redirect_active_turn(self, running_agent, text: str, session_key: str, event: MessageEvent) -> bool:
         """``redirect()`` the running turn onto *event* and re-anchor its delivery to that message.
@@ -1053,6 +1061,8 @@ class GatewayBusySessionMixin:
             running.clear_turn_origin()  # a person's input joined it: no longer only a Hermes wake's
         if running is not None and running is not event:
             running.absorb_turn_input(event)
+        from gateway.session_home_delivery import note_folded_input
+        note_folded_input(session_key, running, event)  # a home-session reply answers its latest input
         if turn.event is not None and turn.event is not event:
             turn.event.absorb_reply_expected(event)
             if turn.ctx is not None:

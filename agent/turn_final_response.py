@@ -434,6 +434,9 @@ def finish_text_response(
         final_response, _transformed, _ = apply_llm_output_transform(
             agent, final_response, turn_id=getattr(agent, "_current_turn_id", "") or "", logger=logger,
         )
+    # A labelled (home-session) turn never sends a source / target label the model copied from history.
+    from agent.message_labels import strip_armed_echo
+    final_response, _transformed = strip_armed_echo(agent, final_response, _transformed)
     if _transformed:
         if _promoted:
             final_msg["api_content"] = final_response
