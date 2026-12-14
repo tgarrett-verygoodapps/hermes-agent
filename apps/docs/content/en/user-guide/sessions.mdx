@@ -294,11 +294,11 @@ With `home_session.enabled` on, a DM from the id that `home_session.principals` 
 
 ### Scheduled jobs as triggers
 
-A scheduled job can run inside the home session instead of in a session of its own, so it sees what you said on any surface (for example that an email it would flag is already handled). Opt each job in by its name or id:
+A scheduled job can run inside the home session instead of in a session of its own, so it sees what you said on any surface (for example that an email it would flag is already handled). Opt each job in by its id (`hermes cron list` shows it), or by its name while no other job has that name. A name two jobs share opts neither in, and a name no job has any more (a renamed or deleted job) opts nothing in; the gateway log says so. A job's id survives a rename, so prefer it:
 
 ```yaml
 home_session:
-  cron_jobs: [email-check]     # default: [] (every job keeps its own session)
+  cron_jobs: [a1b2c3d4e5f6]    # default: [] (every job keeps its own session)
   active_window_minutes: 30    # default: 30
 ```
 

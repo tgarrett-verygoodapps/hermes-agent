@@ -11,10 +11,11 @@ is queued: the firer books it as a silent success and delivers nothing itself.
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Mapping, Optional
+import logging
+from typing import Any, Iterable, Mapping, Optional
 
 from agent.message_labels import trigger_source
-from cron.jobs import get_job
+from cron.jobs import get_job, load_jobs
 from cron.scheduler import SILENT_MARKER, prepare_job_prompt
 from gateway.session_authorities import owner_scope
 from gateway.session_authority import admission_row
@@ -23,6 +24,9 @@ from gateway.session_home.trigger import TRIGGER_METADATA, admit_trigger, is_tri
 from gateway.session_persistence import authority_persistence
 from hermes_time import now
 from persistence.authority.bindings import cron_request_id
+
+logger = logging.getLogger(__name__)
+_WARNED: set[tuple[str, str]] = set()  # (entry, reason): each misconfigured entry is logged once
 
 # A run that ended before any input was made (a script's wakeAgent=false gate, an empty prompt): the
 # receipt the firer polls names this, and status answers it from memory once.
@@ -33,10 +37,33 @@ def trigger_name(job: Mapping[str, Any]) -> str:
     return 'cron:' + str(job.get('name') or job.get('id'))
 
 
-def runs_cron_job(cron_jobs: frozenset[str], job: Mapping[str, Any]) -> bool:
-    """Whether scheduled *job* is opted in (named in *cron_jobs* by its id or its name)."""
-    names = {str(job.get(key) or '').strip() for key in ('id', 'name')} - {''}
-    return bool(names & cron_jobs)
+def _warn_once(entry: str, reason: str, message: str, *args: Any) -> None:
+    if (entry, reason) not in _WARNED:
+        _WARNED.add((entry, reason))
+        logger.warning(message, *args)
+
+
+def runs_cron_job(cron_jobs: frozenset[str], job: Mapping[str, Any], jobs: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether scheduled *job* (one of *jobs*, the profile's jobs) is opted in: *cron_jobs* names its id,
+    or its name while no other job has that name. An entry naming several jobs, or none (a renamed or
+    deleted job), opts nothing in and is logged once."""
+    ids = {str(j.get('id')) for j in jobs}
+    by_name: dict[str, list[str]] = {}
+    for j in jobs:
+        if name := str(j.get('name') or '').strip():
+            by_name.setdefault(name, []).append(str(j.get('id')))
+    for entry in cron_jobs - ids:
+        found = by_name.get(entry, [])
+        if len(found) > 1:
+            _warn_once(entry, 'ambiguous', "home_session.cron_jobs entry %r names %d jobs (%s): none of them runs as "
+                       "a trigger; name the job by its id", entry, len(found), ", ".join(sorted(found)))
+        elif not found:
+            _warn_once(entry, 'missing', "home_session.cron_jobs entry %r names no job (renamed or deleted?); name "
+                       "the job by its id, which a rename keeps", entry)
+    if str(job.get('id')) in cron_jobs:
+        return True
+    name = str(job.get('name') or '').strip()
+    return bool(name) and name in cron_jobs and len(by_name.get(name, [])) == 1
 
 
 def cron_trigger_job(authority: Any, job_id: str) -> Optional[dict[str, Any]]:
@@ -47,7 +74,8 @@ def cron_trigger_job(authority: Any, job_id: str) -> Optional[dict[str, Any]]:
         return None
     with owner_scope(authority):
         job = get_job(job_id)
-    if job is None or job.get('no_agent') or not runs_cron_job(settings.cron_jobs, job):
+        jobs = load_jobs() if job is not None else []
+    if job is None or job.get('no_agent') or not runs_cron_job(settings.cron_jobs, job, jobs):
         return None
     return job
 

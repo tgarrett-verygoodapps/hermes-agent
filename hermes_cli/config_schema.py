@@ -485,7 +485,7 @@ class HomeSessionSection(SectionSchema):
             "cron_jobs",
             [],
             FieldKind.LIST,
-            hint="Set home_session.cron_jobs to a list of scheduled job ids (or unique job names) whose runs "
+            hint="Set home_session.cron_jobs to a list of scheduled job ids (or names no other job shares) whose runs "
                  "join the home session.",
         ),
         FieldSpec(
